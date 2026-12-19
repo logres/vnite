@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useGameState, useGameLocalState } from '~/hooks'
+import menuUrl from '../../../assets/afterglow.ogg?url'
+import { getGameLocalStore, getGameStore } from '~/stores/game'
+import { createMenuMusic } from './menuMusic'
 import { themeSource } from './themeSource'
 
 type Props = { id: string; muted: boolean; toggle: () => void; suspended: boolean; grid: boolean }
@@ -13,83 +15,51 @@ export function ThemePreview({
   grid
 }: Props): React.JSX.Element | null {
   const { t } = useTranslation('game')
-  const [song] = useGameState(id, 'metadata.bgm')
-  const [file] = useGameLocalState(id, 'path.bgmAudio')
+  // Switch store subscriptions immediately, without remounting the audio controller.
+  const useSongStore = getGameStore(id)
+  const useFileStore = getGameLocalStore(id)
+  const song = useSongStore((state) => state.getValue('metadata.bgm'))
+  const file = useFileStore((state) => state.getValue('path.bgmAudio'))
   const source = themeSource(file)
-  const [playing, setPlaying] = useState(false)
+  const [playing, setPlaying] = useState<'menu' | 'game'>()
+  const [player] = useState(() => createMenuMusic(menuUrl, setPlaying))
+  const allowed = !muted && !suspended
+  const selection = useRef({ allowed, source })
+
+  useLayoutEffect(() => {
+    selection.current = { allowed, source }
+    player.setSelection(allowed && !document.hidden && document.hasFocus(), source)
+  }, [allowed, source, player])
+
   useEffect(() => {
-    setPlaying(false)
-    if (!source || muted || suspended) return
-    const url = source
-    let delay: number, ramp: number, timeout: number
-    let current: HTMLAudioElement | undefined
-    function stop(): void {
-      window.clearTimeout(delay)
-      window.clearInterval(ramp)
-      window.clearTimeout(timeout)
-      const audio = current
-      current = undefined
-      if (!audio) return
-      audio.onended = null
-      audio.onerror = null
-      audio.pause()
-      audio.removeAttribute('src')
-      audio.load()
-      setPlaying(false)
+    function refresh(): void {
+      const { allowed, source } = selection.current
+      player.setSelection(allowed && !document.hidden && document.hasFocus(), source)
     }
-    function start(): void {
-      if (document.hidden || !document.hasFocus()) return
-      const audio = new Audio()
-      current = audio
-      audio.volume = 0
-      audio.onended = stop
-      audio.onerror = stop
-      audio.src = url
-      timeout = window.setTimeout(stop, 10000)
-      void audio
-        .play()
-        .then(() => {
-          if (current !== audio) return
-          setPlaying(true)
-          window.clearTimeout(timeout)
-          timeout = window.setTimeout(stop, 31000)
-          ramp = window.setInterval(() => {
-            const end = Number.isFinite(audio.duration) ? Math.min(audio.duration, 30) : 30
-            const at = audio.currentTime
-            if (at >= end) stop()
-            else audio.volume = 0.18 * Math.min(1, at / 1.2, (end - at) / 1.5)
-          }, 50)
-        })
-        .catch(() => {
-          if (current === audio) stop()
-        })
-    }
-    function schedule(): void {
-      stop()
-      if (!document.hidden && document.hasFocus()) delay = window.setTimeout(start, 1600)
-    }
-    schedule()
-    window.addEventListener('focus', schedule)
-    window.addEventListener('blur', stop)
-    document.addEventListener('visibilitychange', schedule)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('blur', player.stop)
+    document.addEventListener('visibilitychange', refresh)
     return () => {
-      window.removeEventListener('focus', schedule)
-      window.removeEventListener('blur', stop)
-      document.removeEventListener('visibilitychange', schedule)
-      stop()
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('blur', player.stop)
+      document.removeEventListener('visibilitychange', refresh)
+      player.stop()
     }
-  }, [muted, source, suspended])
-  if (!source || grid) return null
+  }, [player])
+
+  if (grid) return null
   const label = t(muted ? 'bigPicture.unmute' : 'bigPicture.mute')
+  const track =
+    playing === 'menu' || !source
+      ? t('bigPicture.menuMusic')
+      : [song?.title, song?.artist].filter(Boolean).join(' · ')
   return (
     <button
       type="button"
       className="bp-theme"
       aria-label={label}
       aria-keyshortcuts="M"
-      title={[[song?.title, song?.artist].filter(Boolean).join(' · '), label + ' (M / R3)']
-        .filter(Boolean)
-        .join('\n')}
+      title={[track, label + ' (M / R3)'].filter(Boolean).join('\n')}
       onClick={toggle}
     >
       <span

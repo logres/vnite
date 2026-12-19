@@ -1,5 +1,6 @@
 {
   "bigPicture": {
+    "menuMusic": "残照 · メニューBGM",
     "song": "大画面のBGM",
     "artist": "作曲",
     "audio": "ローカル音源または HTTPS 試聴 URL",

@@ -352,7 +352,6 @@ function BigPicture({
         <header className="bp-top">
           {previewId && !hideArt(previewId) && (
             <ThemePreview
-              key={previewId}
               id={previewId}
               muted={muted}
               toggle={toggleMusic}
