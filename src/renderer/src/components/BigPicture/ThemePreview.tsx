@@ -13,8 +13,8 @@ export function ThemePreview({
   grid
 }: Props): React.JSX.Element | null {
   const { t } = useTranslation('game')
-  const [song] = useGameState(id, 'metadata.themeSong')
-  const [file] = useGameLocalState(id, 'path.themeAudio')
+  const [song] = useGameState(id, 'metadata.bgm')
+  const [file] = useGameLocalState(id, 'path.bgmAudio')
   const source = themeSource(file)
   const [playing, setPlaying] = useState(false)
   useEffect(() => {

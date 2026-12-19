@@ -548,6 +548,15 @@ export class BaseDBManager {
     }
   }
 
+  async attachmentDigest(
+    dbName: string,
+    docId: string,
+    attachmentId: string
+  ): Promise<string | undefined> {
+    const doc = await this.getDatabase(dbName).get(docId)
+    return doc._attachments?.[attachmentId]?.digest
+  }
+
   async checkAttachment(dbName: string, docId: string, attachmentId: string): Promise<boolean> {
     const db = this.getDatabase(dbName)
 

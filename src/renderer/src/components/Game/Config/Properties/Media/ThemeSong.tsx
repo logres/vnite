@@ -9,8 +9,8 @@ import { themeSource } from '~/components/BigPicture/themeSource'
 
 export function ThemeSong({ gameId }: { gameId: string }): React.JSX.Element {
   const { t } = useTranslation('game')
-  const [song, setSong] = useGameState(gameId, 'metadata.themeSong')
-  const [audio, setAudio] = useGameLocalState(gameId, 'path.themeAudio')
+  const [song, setSong] = useGameState(gameId, 'metadata.bgm')
+  const [audio, setAudio] = useGameLocalState(gameId, 'path.bgmAudio')
   const label = t('bigPicture.audio')
   async function saveAudio(value: string): Promise<void> {
     if (value && !themeSource(value)) {

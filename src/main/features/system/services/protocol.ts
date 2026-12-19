@@ -2,6 +2,7 @@ import { protocol, app } from 'electron'
 import { baseDBManager } from '~/core/database'
 import { fileTypeFromBuffer } from 'file-type'
 import path from 'path'
+import { artworkVariant } from './artworkCache'
 
 export function setupProtocols(): void {
   protocol.handle('attachment', async (request: Request) => {
@@ -21,6 +22,26 @@ export function setupProtocols(): void {
       const [encodedDocId, ...encodedAttachmentParts] = pathSegments
       const docId = decodeURIComponent(encodedDocId)
       const attachmentId = encodedAttachmentParts.map(decodeURIComponent).join('/')
+
+      const variant = url.searchParams.get('bp')
+      if (
+        dbName === 'game' &&
+        /^images\/(cover|background|wideCover)\.webp$/.test(attachmentId) &&
+        (variant === 'tile' || variant === 'preview')
+      ) {
+        const digest = await baseDBManager.attachmentDigest(dbName, docId, attachmentId)
+        if (!digest) return new Response(null, { status: 404 })
+        const data = await artworkVariant(
+          app.getPath('userData'),
+          digest,
+          variant,
+          async () => (await baseDBManager.getAttachment(dbName, docId, attachmentId)) as Buffer
+        ).catch(() => undefined)
+        if (data)
+          return new Response(new Uint8Array(data), {
+            headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600' }
+          })
+      }
 
       const isAttachmentExists = await baseDBManager.checkAttachment(dbName, docId, attachmentId)
       if (!isAttachmentExists) {

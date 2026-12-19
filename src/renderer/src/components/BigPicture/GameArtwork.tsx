@@ -45,21 +45,42 @@ function markMissing(id: string, source: ImageSource): void {
   }
 }
 
+// Keep adjacent previews in Chromium's decoded image cache. Preload only
+// visible, non-private candidates supplied by the current shelf.
+export function WarmArtwork({ id, poster }: { id: string; poster: boolean }): null {
+  const source = useSource(id, poster ? 'poster' : 'scenery')
+  useEffect(() => {
+    if (!source) return
+    const img = new Image()
+    img.decoding = 'async'
+    img.fetchPriority = 'low'
+    const timer = window.setTimeout(() => {
+      img.src = source.url + '&bp=preview'
+      void img.decode().catch(() => {})
+    }, 65)
+    return () => {
+      window.clearTimeout(timer)
+      img.removeAttribute('src')
+    }
+  }, [source?.url])
+  return null
+}
+
 function FullArtwork({
   id,
   mode,
   grid = false,
   onReady,
-  onSettled
-}: ArtworkProps & { onSettled?: () => void }): React.JSX.Element {
+  onSettled,
+  active = true
+}: ArtworkProps & { onSettled?: () => void; active?: boolean }): React.JSX.Element {
   const source = useSource(id, mode)
   const image = useRef<HTMLImageElement>(null)
   const [decoded, setDecoded] = useState<string>()
+  const [full, setFull] = useState<string>()
+  const [detail, setDetail] = useState<string>()
   const ready = !!source && decoded === source.url
-
-  useLayoutEffect(() => {
-    setDecoded(undefined)
-  }, [source?.url])
+  const tile = mode === 'tile'
 
   useLayoutEffect(() => {
     const img = image.current
@@ -67,7 +88,7 @@ function FullArtwork({
     let frame = 0
     const position = (): void => {
       const value = sampleArtwork(img, grid)
-      if (value) img.style.setProperty('--bp-position', value)
+      if (value) img.parentElement?.style.setProperty('--bp-position', value)
     }
     const resize = (): void => {
       cancelAnimationFrame(frame)
@@ -85,14 +106,19 @@ function FullArtwork({
     if (ready) onReady?.()
     if (ready || !source) onSettled?.()
   }, [ready, source?.url])
-
+  useEffect(() => {
+    if (!source || !ready || !active || tile) return
+    // Avoid decoding UHD for transient selections during controller repeats.
+    const upgrade = window.setTimeout(() => setFull(source.url), 120)
+    return () => window.clearTimeout(upgrade)
+  }, [ready, source?.url, active, tile])
   return (
     <div className="bp-artwork" data-ready={ready} data-mode={mode}>
       {source && (
         <img
           key={source.url}
           ref={image}
-          src={source.url}
+          src={source.url + (tile ? '' : '&bp=preview')}
           alt=""
           decoding="async"
           draggable={false}
@@ -106,8 +132,28 @@ function FullArtwork({
               if (image.current === img) markMissing(id, source)
             }
           }}
-          onError={(event) => {
-            if (image.current === event.currentTarget) markMissing(id, source)
+          onError={(e) => {
+            if (image.current === e.currentTarget) markMissing(id, source)
+          }}
+        />
+      )}
+      {source && full === source.url && (
+        <img
+          key={'full' + full}
+          className="bp-image bp-detail"
+          alt=""
+          draggable={false}
+          decoding="async"
+          src={full}
+          data-loaded={detail === full}
+          onLoad={async (e) => {
+            const img = e.currentTarget
+            try {
+              await img.decode()
+              if (img.isConnected) setDetail(full)
+            } catch {
+              /* Leave the preview visible. */
+            }
           }}
         />
       )}
@@ -124,15 +170,17 @@ const TileArtwork = memo(function TileArtwork({ id, mode, onReady }: ArtworkProp
   useEffect(() => {
     if (!source || !canvas.current || nativeImage) return
     const controller = new AbortController()
-    void paintThumbnail(source.url, canvas.current, controller.signal).then((result) => {
-      if (controller.signal.aborted) return
-      if (result === 'missing') markMissing(id, source)
-      else if (result === 'unsupported') setNativeImage(true)
-      else if (result === 'ready') {
-        setPainted(source.url)
-        onReady?.()
+    void paintThumbnail(source.url + '&bp=tile', canvas.current, controller.signal).then(
+      (result) => {
+        if (controller.signal.aborted) return
+        if (result === 'missing') markMissing(id, source)
+        else if (result === 'unsupported') setNativeImage(true)
+        else if (result === 'ready') {
+          setPainted(source.url)
+          onReady?.()
+        }
       }
-    })
+    )
     return () => controller.abort()
   }, [id, source?.url, nativeImage])
 
@@ -155,7 +203,7 @@ function createFrame(id: string, poster: boolean): Frame {
   return { id, poster, key: `${poster ? 'poster' : 'scenery'}:${id}` }
 }
 
-const fadeDuration = 300
+const fadeDuration = 155
 const loadDeadline = 2400
 
 export function Backdrop({
@@ -174,24 +222,13 @@ export function Backdrop({
 
   useLayoutEffect(() => {
     latestKey.current = selection.key
-    setFrames((previous) =>
-      previous.pending && previous.pending.key !== selection.key
-        ? { ...previous, pending: undefined }
-        : previous
-    )
+    setFrames((previous) => {
+      if (previous.current?.key === selection.key)
+        return previous.pending ? { current: previous.current } : previous
+      if (previous.pending?.key === selection.key) return previous
+      return { current: previous.current, pending: selection }
+    })
   }, [selection.key])
-
-  useEffect(() => {
-    if (outgoing || current?.key === selection.key || pending?.key === selection.key) return
-    // Keyboard repeat and controller repeat can move faster than a UHD decode.
-    // Only start decoding once the selection has paused.
-    const timer = setTimeout(() => {
-      if (latestKey.current === selection.key) {
-        setFrames((previous) => ({ ...previous, pending: selection }))
-      }
-    }, 135)
-    return () => clearTimeout(timer)
-  }, [selection.key, current, outgoing, pending])
 
   function show(frame: Frame): void {
     if (latestKey.current !== frame.key) return
@@ -249,6 +286,7 @@ export function Backdrop({
               id={frame.id}
               mode={frame.poster ? 'poster' : 'scenery'}
               grid={grid}
+              active={frame === current}
               onSettled={() => show(frame)}
             />
           </div>

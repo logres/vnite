@@ -1,10 +1,10 @@
 {
   "bigPicture": {
-    "song": "テーマ曲",
-    "artist": "歌手 / 作曲者",
+    "song": "大画面のBGM",
+    "artist": "作曲",
     "audio": "ローカル音源または HTTPS 試聴 URL",
-    "mute": "テーマ曲を消音",
-    "unmute": "テーマ曲を有効にする",
+    "mute": "BGMをミュート",
+    "unmute": "BGMを有効にする",
     "invalid": "ローカル音源または有効な HTTPS 試聴 URL を指定してください"
   },
   "librarybar": {

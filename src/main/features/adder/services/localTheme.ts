@@ -9,7 +9,13 @@ export async function findLocalTheme(
   const root = dir || (executable && path.dirname(executable))
   if (!root || !path.isAbsolute(root)) return
   const entries = await fs.promises.readdir(root, { withFileTypes: true }).catch(() => [])
-  for (const stem of ['theme', 'opening', 'op']) {
+  for (const stem of [
+    'bgm',
+    'background_music',
+    'instrumental',
+    'theme_instrumental',
+    'op_instrumental'
+  ]) {
     const file = entries.find(
       (entry) =>
         entry.isFile() &&

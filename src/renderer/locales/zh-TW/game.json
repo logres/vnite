@@ -1,10 +1,10 @@
 {
   "bigPicture": {
-    "song": "主題曲",
-    "artist": "演唱 / 作曲",
+    "song": "大螢幕背景音樂",
+    "artist": "作曲",
     "audio": "本機音訊或 HTTPS 試聽網址",
-    "mute": "靜音主題曲",
-    "unmute": "開啟主題曲",
+    "mute": "靜音背景音樂",
+    "unmute": "開啟背景音樂",
     "invalid": "請選擇本機音訊或輸入有效的 HTTPS 試聽網址",
     "open": "大螢幕模式",
     "close": "退出大螢幕",

@@ -77,6 +77,15 @@
 .bp-art img.bp-image {
   object-position: var(--bp-position, 50% 38%) !important;
 }
+.bp-art .bp-detail {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 100ms ease-out;
+}
+.bp-art .bp-detail[data-loaded='true'] {
+  opacity: 1;
+}
 .bp-art .bp-artwork[data-mode='poster'] img.bp-image {
   object-fit: contain;
   object-position: center !important;
@@ -229,13 +238,13 @@
   visibility: hidden;
 }
 .bp-shelf .bp-tile {
+  transform-origin:left bottom;
   width: calc(6.55 * var(--u));
   aspect-ratio: 334/480;
 }
 .bp-shelf .bp-tile[aria-pressed='true'] {
   width: calc(9.05 * var(--u));
   margin-right: calc(0.4 * var(--u));
-  animation: bp-tile-focus 0.21s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .bp-tile:not([aria-pressed='true']) {
   opacity: 0.81;
@@ -366,14 +375,6 @@
   }
   to {
     opacity: 1;
-  }
-}
-@keyframes bp-tile-focus {
-  from {
-    transform: scale(0.94);
-  }
-  to {
-    transform: scale(1);
   }
 }
 @media (max-aspect-ratio: 6/5) {

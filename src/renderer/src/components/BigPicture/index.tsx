@@ -28,8 +28,9 @@ import {
 } from './navigation'
 import type { BigPictureAction } from './input'
 import { useController } from './useController'
-import { Backdrop, GameArtwork } from './GameArtwork'
+import { Backdrop, GameArtwork, WarmArtwork } from './GameArtwork'
 import { ThemePreview } from './ThemePreview'
+import { useShelfMotion } from './useShelfMotion'
 import './style.css'
 
 type Handler = (action: Exclude<BigPictureAction, 'menu'>) => boolean
@@ -151,6 +152,7 @@ function BigPicture({
   }, [collections, ids, meta, paths, sort, t])
   const { id, shelf, index } = resolveFocus(focus, shelves)
   const library = !!focus.library
+  const strip = useShelfMotion(id, library)
   const compact = library && shelf.ids.length <= columns
   const running = useRunningGames((s) => s.runningGames.includes(id))
   const page = Math.floor(index / pageSize)
@@ -309,6 +311,11 @@ function BigPicture({
     )
   }
   const showPoster = poster && !library
+  const warmIds = new Set(
+    (library ? [-1, 1, -columns, columns] : [-1, 1, 2])
+      .map((delta) => shelf.ids[(index + delta + shelf.ids.length) % shelf.ids.length])
+      .filter((key) => key && key !== id && !hideArt(key))
+  )
   const previewId = !clean && hover && visible.includes(hover) ? hover : id
   return (
     <div
@@ -337,6 +344,9 @@ function BigPicture({
       }}
     >
       {id && !hideArt(id) && <Backdrop id={id} poster={showPoster} grid={library && !compact} />}
+      {[...warmIds].map((key) => (
+        <WarmArtwork key={key} id={key} poster={showPoster} />
+      ))}
       <div className="bp-shade" />
       <div className="bp-chrome" inert={clean}>
         <header className="bp-top">
@@ -450,7 +460,7 @@ function BigPicture({
           </section>
         ) : (
           id && (
-            <section className="bp-shelf" aria-label={t('bigPicture.library')}>
+            <section ref={strip} className="bp-shelf" aria-label={t('bigPicture.library')}>
               {visible.length > 1 && arrow('left')}
               {visible.map(cover)}
               {visible.length > 1 && arrow('right')}

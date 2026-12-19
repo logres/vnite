@@ -223,7 +223,7 @@ export async function addGameToDB({
     gameLocalDoc.utils.rootPath = inferRootPath(gameLocalDoc.utils.markPath, scanRoot)
     gameLocalDoc.path.gamePath = gamePath ?? ''
     const theme = await findLocalTheme(dirPath, gamePath)
-    if (theme) gameLocalDoc.path.themeAudio = theme
+    if (theme) gameLocalDoc.path.bgmAudio = theme
 
     // Calculate storage size if enabled
     const autoCalculateSize = await isAutoCalculateStorageSizeEnabled()
@@ -514,7 +514,7 @@ export async function addGameToDBWithoutMetadata(
     gameLocalDoc._id = dbId
     gameLocalDoc.path.gamePath = gamePath ?? ''
     const theme = await findLocalTheme(dirPath, gamePath)
-    if (theme) gameLocalDoc.path.themeAudio = theme
+    if (theme) gameLocalDoc.path.bgmAudio = theme
     gameLocalDoc.utils.markPath = dirPath ?? ''
     gameLocalDoc.utils.rootPath = inferRootPath(gameLocalDoc.utils.markPath)
 

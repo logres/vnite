@@ -13,6 +13,8 @@ import {
 } from '@appTypes/models'
 import { getValueByPath } from '@appUtils'
 import log from 'electron-log/main'
+import { app } from 'electron'
+import { artworkVariant } from '~/features/system/services/artworkCache'
 import path from 'path'
 import type { Get, Paths } from 'type-fest'
 import { eventBus } from '~/core/events'
@@ -354,10 +356,26 @@ export class GameDBManager {
     try {
       image = await convertToWebP(image)
       await baseDBManager.putAttachment(this.DB_NAME, gameId, `images/${type}.webp`, image)
+      if (type === 'background' || type === 'cover' || type === 'wideCover') {
+        void this.warmArtwork(gameId, type).catch((error) =>
+          log.debug('[GameDB] Artwork warmup skipped', error)
+        )
+      }
     } catch (error) {
       log.error('[GameDB] Error setting game image:', error)
       throw error
     }
+  }
+
+  private static async warmArtwork(gameId: string, type: GameMediaType): Promise<void> {
+    const attachment = 'images/' + type + '.webp'
+    const digest = await baseDBManager.attachmentDigest(this.DB_NAME, gameId, attachment)
+    if (!digest) return
+    const read = async (): Promise<Buffer> =>
+      (await baseDBManager.getAttachment(this.DB_NAME, gameId, attachment)) as Buffer
+    const root = app.getPath('userData')
+    if (type === 'cover') await artworkVariant(root, digest, 'tile', read)
+    await artworkVariant(root, digest, 'preview', read)
   }
 
   static async getGameImage<T extends 'buffer' | 'file' = 'buffer'>(

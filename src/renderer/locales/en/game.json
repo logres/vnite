@@ -1,10 +1,10 @@
 {
   "bigPicture": {
-    "song": "Theme song",
-    "artist": "Artist",
+    "song": "Big Picture background music",
+    "artist": "Composer",
     "audio": "Local audio or HTTPS preview URL",
-    "mute": "Mute themes",
-    "unmute": "Enable themes",
+    "mute": "Mute background music",
+    "unmute": "Enable background music",
     "invalid": "Choose local audio or enter a valid HTTPS preview URL",
     "open": "Big Picture",
     "close": "Exit",
