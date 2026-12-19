@@ -231,11 +231,9 @@ function BigPicture({
     // Store capsules and social preview cards normally carry the title already.
     // Keep the localized name, without a second oversized logo.
     const { naturalWidth: w, naturalHeight: h } = e.currentTarget
-    const branded =
-      (w === 1232 && h === 706) ||
-      (w === 920 && h === 430) ||
-      (w === 1200 && h === 630) ||
-      (w === 1280 && h === 675)
+    const branded = [1232 / 706, 920 / 430, 1200 / 630, 1280 / 675].some(
+      (ratio) => Math.abs(w - h * ratio) <= 1
+    )
     setBrandedId(branded ? id : '')
     const theme = sampleArtwork(e.currentTarget, corner)
     if (!theme) return
