@@ -6,24 +6,24 @@ interface BigPictureState {
   wasFullScreen: boolean
 }
 
-let state: BigPictureState | undefined
+let bigPicture: BigPictureState | undefined
 const observedWindows = new WeakSet<BrowserWindow>()
 
 export function setBigPictureWindow(window: BrowserWindow, enabled: boolean): void {
   if (window.isDestroyed()) return
 
   if (enabled) {
-    if (state?.window === window) return
+    if (bigPicture?.window === window) return
     const wasFullScreen = window.isFullScreen()
-    state = { window, wasFullScreen }
+    bigPicture = { window, wasFullScreen }
     if (!observedWindows.has(window)) {
       observedWindows.add(window)
       window.once('closed', () => {
-        if (state?.window === window) state = undefined
+        if (bigPicture?.window === window) bigPicture = undefined
       })
       window.on('leave-full-screen', () => {
-        if (state?.window !== window) return
-        state = undefined
+        if (bigPicture?.window !== window) return
+        bigPicture = undefined
         ipcManager.sendTo(window.webContents, 'window:big-picture-exited')
       })
     }
@@ -33,22 +33,22 @@ export function setBigPictureWindow(window: BrowserWindow, enabled: boolean): vo
       if (!window.isVisible()) window.show()
       window.focus()
     } catch (error) {
-      state = undefined
+      bigPicture = undefined
       throw error
     }
     return
   }
 
-  if (state?.window !== window) return
-  const { wasFullScreen } = state
-  state = undefined
+  if (bigPicture?.window !== window) return
+  const { wasFullScreen } = bigPicture
+  bigPicture = undefined
   if (!window.isDestroyed() && window.isFullScreen() !== wasFullScreen) {
     window.setFullScreen(wasFullScreen)
   }
 }
 
 export function restoreBigPictureWindowAfterGameExit(): boolean {
-  const window = state?.window
+  const window = bigPicture?.window
   if (!window || window.isDestroyed()) return false
   if (window.isMinimized()) window.restore()
   if (!window.isVisible()) window.show()

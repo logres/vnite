@@ -49,7 +49,7 @@ export function BigPictureButton(): React.JSX.Element {
       <Button
         variant="thirdary"
         size="icon"
-        className="h-[32px] w-[32px] non-draggable"
+        className="h-[32px] w-[32px] non-draggable hover:text-primary"
         title={t('bigPicture.open') + ' (F11)'}
         aria-label={t('bigPicture.open')}
         aria-keyshortcuts="F11"
@@ -283,7 +283,7 @@ function BigPicture({
       tabIndex={-1}
       data-corner={corner ?? 'left'}
       data-clean={clean}
-      style={{ '--bp-accent': art ? accent : '#91ddf8' } as React.CSSProperties}
+      style={{ '--bp-art': art ? accent : 'var(--secondary)' } as React.CSSProperties}
       onClick={(event) => {
         if (clean || event.target === event.currentTarget) setClean(!clean)
       }}
