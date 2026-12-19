@@ -15,6 +15,7 @@ import { startGame } from '~/utils'
 import { sampleArtwork, corners, type Corner } from './artwork'
 import type { BigPictureAction } from './input'
 import { useController } from './useController'
+import { GameArtwork } from './GameArtwork'
 import './style.css'
 
 type Handler = (action: BigPictureAction) => void
@@ -96,11 +97,13 @@ function Clock(): React.JSX.Element {
 function GameInfo({
   id,
   title,
-  hidden
+  hidden,
+  showArt
 }: {
   id: string
   title: string
   hidden: boolean
+  showArt: boolean
 }): React.JSX.Element {
   const { t } = useTranslation('game')
   const [playTime] = useGameState(id, 'record.playTime')
@@ -108,7 +111,19 @@ function GameInfo({
   const [release] = useGameState(id, 'metadata.releaseDate')
   return (
     <>
-      <h1>{title}</h1>
+      <h1>
+        {showArt && (
+          <GameImage
+            gameId={id}
+            type="logo"
+            className="bp-logo"
+            fit="contain"
+            alt=""
+            fallback={null}
+          />
+        )}
+        <span>{title}</span>
+      </h1>
       <div className="bp-meta">
         {!hidden && developers?.[0] && <span>{developers[0]}</span>}
         {!hidden && /^\d{4}/.test(release) && <span>{release.slice(0, 4)}</span>}
@@ -137,6 +152,9 @@ function BigPicture({
   const [privacy] = useConfigState('appearances.nsfwBlurLevel')
   const [recent, setRecent] = useState(false)
   const [selected, select] = useState('')
+  const [poster, setPoster] = useState(
+    () => localStorage.getItem('bigPicture.artwork') !== 'background'
+  )
   const [clean, setClean] = useState(false)
   const [control, setControl] = useState(-1)
   const [corner, setCorner] = useState<Corner>()
@@ -214,6 +232,11 @@ function BigPicture({
     setCorner((current) => current ?? theme.corner)
     setAccent(theme.accent)
   }
+  function toggleArt(): void {
+    setPoster(!poster)
+    localStorage.setItem('bigPicture.artwork', poster ? 'background' : 'poster')
+    panel.current?.focus({ preventScroll: true })
+  }
   function changeShelf(): void {
     setRecent(!recent)
     setControl(-1)
@@ -222,13 +245,24 @@ function BigPicture({
   function activate(n: number): void {
     if (pending) return
     if (n === 1) changeShelf()
-    else if (n === 2) setCorner(corners[(corners.indexOf(corner ?? 'left') + 1) % corners.length])
-    else if (n === 3) close()
+    else if (n === 2) {
+      if (poster) setCorner(corner?.endsWith('right') ? 'left' : 'right')
+      else setCorner(corners[(corners.indexOf(corner ?? 'left') + 1) % corners.length])
+    } else if (n === 3) toggleArt()
+    else if (n === 4) close()
     else void launch()
   }
   useLayoutEffect(() => {
     handler.current = (action) => {
       if (launching.current) return
+      if (action === 'artwork' && id) {
+        toggleArt()
+        return
+      }
+      if (clean && (action === 'left' || action === 'right')) {
+        move(action === 'left' ? -1 : 1)
+        return
+      }
       if (clean || action === 'back') {
         setClean(!clean)
         panel.current?.focus({ preventScroll: true })
@@ -248,7 +282,7 @@ function BigPicture({
       } else {
         const delta = action === 'left' ? -1 : 1
         if (control === -1 && id) move(delta)
-        else setControl(Math.max(id ? 0 : 1, Math.min(3, control + delta)))
+        else setControl(Math.max(id ? 0 : 1, Math.min(controls.length - 1, control + delta)))
       }
     }
     return () => {
@@ -270,6 +304,10 @@ function BigPicture({
       label: recent ? t('bigPicture.library') : t('bigPicture.recent')
     },
     { icon: 'icon-[mdi--view-dashboard-outline]', label: t('bigPicture.layout') },
+    {
+      icon: poster ? 'icon-[mdi--panorama-outline]' : 'icon-[mdi--image-outline]',
+      label: poster ? t('bigPicture.background') : t('bigPicture.poster')
+    },
     { icon: 'icon-[mdi--fullscreen-exit]', label: t('bigPicture.close') }
   ]
   const art = id && !hideArt(id)
@@ -281,7 +319,8 @@ function BigPicture({
       aria-label={t('bigPicture.open')}
       className="bp"
       tabIndex={-1}
-      data-corner={corner ?? 'left'}
+      data-poster={poster}
+      data-corner={poster ? (corner?.endsWith('right') ? 'right' : 'left') : (corner ?? 'left')}
       data-clean={clean}
       style={{ '--bp-art': art ? accent : 'var(--secondary)' } as React.CSSProperties}
       onClick={(event) => {
@@ -293,26 +332,8 @@ function BigPicture({
       }}
     >
       {art && (
-        <div key={id} className="bp-art">
-          <GameImage
-            gameId={id}
-            type="background"
-            alt=""
-            className="bp-image"
-            onLoad={onArtLoad}
-            fallback={
-              <GameImage
-                gameId={id}
-                type="wideCover"
-                className="bp-image"
-                alt=""
-                onLoad={onArtLoad}
-                fallback={
-                  <GameImage gameId={id} type="cover" alt="" className="bp-image" fallback={null} />
-                }
-              />
-            }
-          />
+        <div key={id + poster} className="bp-art">
+          <GameArtwork id={id} poster={poster} onLoad={onArtLoad} />
         </div>
       )}
       <div className="bp-chrome" inert={clean}>
@@ -321,7 +342,13 @@ function BigPicture({
           {id ? (
             <>
               <div aria-live="polite" className="bp-heading">
-                <GameInfo key={id} id={id} title={title(id)} hidden={hiddenTitle(id)} />
+                <GameInfo
+                  key={id}
+                  id={id}
+                  title={title(id)}
+                  hidden={hiddenTitle(id)}
+                  showArt={!!art}
+                />
               </div>
               <div className="bp-counter">
                 <span
@@ -358,31 +385,7 @@ function BigPicture({
                     }}
                   >
                     <span className="bp-fallback">{title(key)}</span>
-                    {!hideArt(key) && (
-                      <GameImage
-                        gameId={key}
-                        type="wideCover"
-                        className="bp-image"
-                        alt=""
-                        fallback={
-                          <GameImage
-                            gameId={key}
-                            type="background"
-                            className="bp-image"
-                            alt=""
-                            fallback={
-                              <GameImage
-                                gameId={key}
-                                type="cover"
-                                className="bp-image"
-                                alt=""
-                                fallback={null}
-                              />
-                            }
-                          />
-                        }
-                      />
-                    )}
+                    {!hideArt(key) && <GameArtwork key={String(poster)} id={key} poster={poster} />}
                   </button>
                 ))}
                 <button
@@ -413,7 +416,8 @@ function BigPicture({
                 key={n}
                 className={n === 0 ? 'bp-launch' : ''}
                 aria-label={label}
-                title={label}
+                title={n === 3 ? label + ' (X)' : label}
+                aria-keyshortcuts={n === 3 ? 'X' : undefined}
                 data-active={control === n}
                 disabled={pending || ((!id || running) && n === 0)}
                 onClick={() => activate(n)}

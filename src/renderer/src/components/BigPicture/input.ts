@@ -5,6 +5,7 @@ export type BigPictureAction =
   | 'down'
   | 'confirm'
   | 'back'
+  | 'artwork'
   | 'previous'
   | 'next'
   | 'menu'
@@ -16,6 +17,7 @@ const BUTTONS: readonly [number, ButtonAction][] = [
   [9, 'menu'],
   [0, 'confirm'],
   [1, 'back'],
+  [2, 'artwork'],
   [4, 'previous'],
   [5, 'next']
 ]

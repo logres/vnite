@@ -12,6 +12,8 @@
     "private": "Hidden game",
     "connected": "Gamepad connected",
     "keyboard": "Keyboard",
+    "poster": "Poster",
+    "background": "Backdrop",
     "layout": "Layout",
     "previous": "Previous game",
     "next": "Next game",

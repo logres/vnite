@@ -9,6 +9,8 @@ const keys: Record<string, BigPictureAction> = {
   Enter: 'confirm',
   ' ': 'confirm',
   Escape: 'back',
+  x: 'artwork',
+  X: 'artwork',
   PageUp: 'previous',
   PageDown: 'next',
   F11: 'menu'

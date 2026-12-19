@@ -2,12 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createGamepadReader } from '../src/renderer/src/components/BigPicture/input.ts'
 
+/** @returns {Pick<Gamepad, 'index' | 'mapping' | 'axes' | 'buttons'>} */
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- Node runs this fixture as plain JavaScript.
 function pad(index = 0, buttons = [], axes = [0, 0]) {
   return {
     index,
     mapping: 'standard',
     buttons: Array.from({ length: 16 }, (_, i) => ({
       pressed: buttons.includes(i),
+      touched: buttons.includes(i),
       value: buttons.includes(i) ? 1 : 0
     })),
     axes
@@ -29,6 +32,7 @@ test('face and shoulder buttons map and trigger on rising edges', () => {
   for (const [button, action] of [
     [0, 'confirm'],
     [1, 'back'],
+    [2, 'artwork'],
     [4, 'previous'],
     [5, 'next']
   ]) {
