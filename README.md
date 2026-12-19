@@ -94,6 +94,8 @@ The internationalization work of Vnite is hosted on [Weblate](https://hosted.web
 
 ## ⭐ Acknowledgements
 
+- Big Picture menu music · [Elementary](https://www.scottbuckley.com.au/library/elementary/) by Scott Buckley — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [www.scottbuckley.com.au](https://www.scottbuckley.com.au). Edited for EQ, dynamics, volume, fades and encoding.
+
 - [VNDB API](https://api.vndb.org/kana)
 - [Steam API](https://partner.steamgames.com/doc/api)
 - [YMGal API](https://www.ymgal.games/developer)

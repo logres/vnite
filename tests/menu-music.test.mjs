@@ -46,7 +46,9 @@ test('menu loop survives fast passes, yields to previews and stops on suspension
   await advance(400)
   const [menu] = tracks
   assert(menu.loop)
-  await advance(1000)
+  await advance(800)
+  assert.ok(Math.abs(menu.volume - 0.065) < 1e-6)
+  await advance(800)
   assert.equal(menu.volume, 0.13)
   menu.currentTime = 12
   player.setSelection(true)
@@ -70,7 +72,7 @@ test('menu loop survives fast passes, yields to previews and stops on suspension
   await advance(1600)
   tracks[2].onerror()
   await advance(0)
-  await advance(1200)
+  await advance(1600)
   assert.equal(menu.volume, 0.13)
   assert.equal(tracks.length, 3)
   player.setSelection(true, 'cancel.mp3')

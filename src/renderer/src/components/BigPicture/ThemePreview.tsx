@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import menuUrl from '../../../assets/afterglow.ogg?url'
+import menuUrl from '../../../assets/elementary.ogg?url'
 import { getGameLocalStore, getGameStore } from '~/stores/game'
 import { createMenuMusic } from './menuMusic'
 import { themeSource } from './themeSource'

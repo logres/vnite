@@ -66,7 +66,7 @@ export function createMenuMusic(
       .then(() => {
         if (menu !== channel || !enabled || (preview && !preview.audio.paused)) return
         report('menu')
-        fade(channel, 0.13, 950)
+        fade(channel, 0.13, 1600)
       })
       .catch(failed)
   }
