@@ -1,24 +1,37 @@
 import { NSFWBlurLevel } from '@appTypes/models'
 import { Button } from '@ui/button'
-import { GameImage } from '@ui/game-image'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ipcManager } from '~/app/ipc'
-import { useConfigState, useGameState } from '~/hooks'
+import { useConfigState } from '~/hooks'
 import { useRunningGames } from '~/pages/Library/store'
-import { getRecentGameIds, sortGames, useGameRegistry, useVisibleGameIds } from '~/stores/game'
+import {
+  getGameStore,
+  useGameCollectionStore,
+  sortGames,
+  useGameRegistry,
+  useVisibleGameIds
+} from '~/stores/game'
 import { useGamePathStore } from '~/stores/game/gamePathStore'
 import { useBackupStore } from '~/stores/utils'
 import { startGame } from '~/utils'
-import { sampleArtwork, corners, type Corner } from './artwork'
+import {
+  buildShelves,
+  columns,
+  pageSize,
+  navigate,
+  resolveFocus,
+  type Focus,
+  type Move
+} from './navigation'
 import type { BigPictureAction } from './input'
 import { useController } from './useController'
-import { GameArtwork } from './GameArtwork'
+import { Backdrop, GameArtwork } from './GameArtwork'
 import './style.css'
 
-type Handler = (action: BigPictureAction) => void
+type Handler = (action: Exclude<BigPictureAction, 'menu'>) => boolean
 
 export function BigPictureButton(): React.JSX.Element {
   const { t } = useTranslation('game')
@@ -42,7 +55,8 @@ export function BigPictureButton(): React.JSX.Element {
   useEffect(() => ipcManager.on('window:big-picture-exited', () => setOpen(false)), [])
   const connected = useController(open, (action) => {
     if (action === 'menu') void toggle()
-    else handler.current?.(action)
+    else return handler.current?.(action) ?? false
+    return true
   })
 
   return (
@@ -83,57 +97,10 @@ function Clock(): React.JSX.Element {
           hour12: false
         })}
       </time>
-      <span>
-        {date.toLocaleDateString(i18n.language, {
-          month: 'short',
-          day: 'numeric',
-          weekday: 'short'
-        })}
-      </span>
     </div>
   )
 }
 
-function GameInfo({
-  id,
-  title,
-  hidden,
-  showArt
-}: {
-  id: string
-  title: string
-  hidden: boolean
-  showArt: boolean
-}): React.JSX.Element {
-  const { t } = useTranslation('game')
-  const [playTime] = useGameState(id, 'record.playTime')
-  const [developers] = useGameState(id, 'metadata.developers')
-  const [release] = useGameState(id, 'metadata.releaseDate')
-  return (
-    <>
-      <h1>
-        {showArt && (
-          <GameImage
-            gameId={id}
-            type="logo"
-            className="bp-logo"
-            fit="contain"
-            alt=""
-            fallback={null}
-          />
-        )}
-        <span>{title}</span>
-      </h1>
-      <div className="bp-meta">
-        {!hidden && developers?.[0] && <span>{developers[0]}</span>}
-        {!hidden && /^\d{4}/.test(release) && <span>{release.slice(0, 4)}</span>}
-        <span>{playTime ? t('bigPicture.played', { time: playTime }) : t('bigPicture.new')}</span>
-      </div>
-    </>
-  )
-}
-
-const PAGE = 5
 function BigPicture({
   handler,
   connected,
@@ -150,41 +117,64 @@ function BigPicture({
   const paths = useGamePathStore((s) => s.paths)
   const [sort] = useConfigState('game.showcase.sort')
   const [privacy] = useConfigState('appearances.nsfwBlurLevel')
-  const [recent, setRecent] = useState(false)
-  const [selected, select] = useState('')
+  const [focus, setFocus] = useState<Focus>({ id: '' })
+  const collections = useGameCollectionStore((s) => s.documents)
   const [poster, setPoster] = useState(
     () => localStorage.getItem('bigPicture.fullBleedView') === 'poster'
   )
   const [clean, setClean] = useState(false)
-  const [brandedId, setBrandedId] = useState('')
-  const [control, setControl] = useState(-1)
-  const [corner, setCorner] = useState<Corner>()
-  const [accent, setAccent] = useState('#91ddf8')
   const [pending, setPending] = useState(false)
   const launching = useRef(false)
   const panel = useRef<HTMLDivElement>(null)
-  const [games, recentGames] = useMemo(() => {
+  const shelves = useMemo(() => {
     const local = ids.filter((id) => {
       const file = meta[id]?.gamePath
       return file && paths[file]?.valid
     })
-    return [sortGames(sort, local), getRecentGameIds(local.length, local)]
-  }, [ids, meta, paths, sort])
-  const list = recent ? recentGames : games
-  const index = Math.max(0, list.indexOf(selected))
-  const id = list[index]
+    return buildShelves(
+      sortGames(sort, local),
+      Object.values(collections),
+      (key) =>
+        meta[key]?.hideFromRecentGames
+          ? 0
+          : getGameStore(key).getState().getValue('record.playTime'),
+      { all: t('bigPicture.all'), frequent: t('bigPicture.frequent') }
+    )
+  }, [collections, ids, meta, paths, sort, t])
+  const { id, shelf, index } = resolveFocus(focus, shelves)
+  const library = !!focus.library
+  const compact = library && shelf.ids.length <= columns
   const running = useRunningGames((s) => s.runningGames.includes(id))
-  const start = Math.max(0, Math.min(index - 2, list.length - PAGE))
-  function hiddenTitle(key: string): boolean {
-    return !!meta[key].nsfw && privacy >= NSFWBlurLevel.BlurImageAndTitle
-  }
+  const page = Math.floor(index / pageSize)
+  const pages = Math.ceil(shelf.ids.length / pageSize)
+  const visible = library
+    ? shelf.ids.slice(page * pageSize, (page + 1) * pageSize)
+    : shelf.ids.slice(0, columns).map((_, i) => shelf.ids[(index + i) % shelf.ids.length])
+
   function title(key: string): string {
-    return hiddenTitle(key) ? t('bigPicture.private') : meta[key].name
+    return meta[key].nsfw && privacy >= NSFWBlurLevel.BlurImageAndTitle
+      ? t('bigPicture.private')
+      : meta[key].name
   }
   function hideArt(key: string): boolean {
     return !!meta[key].nsfw && privacy >= NSFWBlurLevel.BlurImage
   }
-
+  function move(action: Move): void {
+    setFocus((prev) => navigate(prev, shelves, action))
+    panel.current?.focus({ preventScroll: true })
+  }
+  function choose(key: string): void {
+    if (launching.current) return
+    if (!library && key === id) void launch()
+    else setFocus({ id: key })
+    panel.current?.focus({ preventScroll: true })
+  }
+  function changePage(delta: number): void {
+    const next = (page + delta + pages) % pages
+    const target = Math.min(next * pageSize + (index % pageSize), shelf.ids.length - 1)
+    setFocus({ ...focus, id: shelf.ids[target] })
+    panel.current?.focus({ preventScroll: true })
+  }
   useLayoutEffect(() => {
     const previous = document.activeElement
     const root = document.getElementById('root')!
@@ -198,13 +188,9 @@ function BigPicture({
   }, [])
   useLayoutEffect(() => {
     // Sorting by last run time can move the active tile while a game is open.
-    if (id && selected !== id) select(id)
-  }, [id, selected])
+    if (id !== focus.id) setFocus((prev) => ({ ...prev, id }))
+  }, [id, focus.id])
 
-  function move(delta: number): void {
-    if (list.length) select(list[(index + delta + list.length) % list.length])
-    panel.current?.focus({ preventScroll: true })
-  }
   async function launch(): Promise<void> {
     if (!id || launching.current || useRunningGames.getState().runningGames.includes(id)) return
     launching.current = true
@@ -227,99 +213,85 @@ function BigPicture({
     }
   }
 
-  function onArtLoad(e: React.SyntheticEvent<HTMLImageElement>): void {
-    // Store capsules and social preview cards normally carry the title already.
-    // Keep the localized name, without a second oversized logo.
-    const { naturalWidth: w, naturalHeight: h } = e.currentTarget
-    const branded = [1232 / 706, 920 / 430, 1200 / 630, 1280 / 675].some(
-      (ratio) => Math.abs(w - h * ratio) <= 1
-    )
-    setBrandedId(branded ? id : '')
-    const theme = sampleArtwork(e.currentTarget, corner)
-    if (!theme) return
-    e.currentTarget.style.setProperty('--bp-position', theme.position)
-    setCorner((current) => current ?? theme.corner)
-    setAccent(theme.accent)
-  }
-  function toggleArt(): void {
-    setPoster(!poster)
-    localStorage.setItem('bigPicture.fullBleedView', poster ? 'background' : 'poster')
+  function handle(action: Exclude<BigPictureAction, 'menu'>): boolean {
+    if (launching.current) return false
     panel.current?.focus({ preventScroll: true })
-  }
-  function changeShelf(): void {
-    setRecent(!recent)
-    setControl(-1)
-    panel.current?.focus({ preventScroll: true })
-  }
-  function activate(n: number): void {
-    if (pending) return
-    if (n === 1) changeShelf()
-    else if (n === 2) {
-      if (poster) setCorner(corner?.endsWith('right') ? 'left' : 'right')
-      else setCorner(corners[(corners.indexOf(corner ?? 'left') + 1) % corners.length])
-    } else if (n === 3) toggleArt()
-    else if (n === 4) close()
-    else void launch()
+    if (action === 'artwork') {
+      if (id && !library) {
+        localStorage.setItem('bigPicture.fullBleedView', poster ? 'background' : 'poster')
+        setPoster(!poster)
+      }
+    } else if (clean) {
+      if (action === 'left' || action === 'right') move(action)
+      else setClean(false)
+    } else if (action === 'escape' || action === 'back') {
+      if (library) move('back')
+      else if (action === 'escape' || !id) close()
+      else setClean(true)
+    } else if (action === 'confirm' && !library) {
+      void launch()
+    } else {
+      move(action)
+      return !library && (action === 'library' || action === 'up')
+    }
+    return false
   }
   useLayoutEffect(() => {
-    handler.current = (action) => {
-      if (launching.current) return
-      if (action === 'artwork' && id) {
-        toggleArt()
-        return
-      }
-      if (clean && (action === 'left' || action === 'right')) {
-        move(action === 'left' ? -1 : 1)
-        return
-      }
-      if (clean || action === 'back') {
-        setClean(!clean)
-        panel.current?.focus({ preventScroll: true })
-        return
-      }
-      if (action === 'previous' || action === 'next') {
-        changeShelf()
-        return
-      }
-      if (action === 'confirm') {
-        activate(control)
-        return
-      }
-      panel.current?.focus({ preventScroll: true })
-      if (action === 'down' || action === 'up') {
-        setControl(action === 'up' ? -1 : control === -1 ? (id ? 0 : 1) : control)
-      } else {
-        const delta = action === 'left' ? -1 : 1
-        if (control === -1 && id) move(delta)
-        else setControl(Math.max(id ? 0 : 1, Math.min(controls.length - 1, control + delta)))
-      }
-    }
+    handler.current = handle
     return () => {
       handler.current = null
     }
   })
-
-  const controls = [
-    {
-      icon: pending || running ? 'icon-[mdi--progress-clock]' : 'icon-[mdi--play]',
-      label: pending
-        ? t('bigPicture.launching')
-        : running
-          ? t('bigPicture.running')
-          : t('bigPicture.play')
-    },
-    {
-      icon: recent ? 'icon-[mdi--view-grid-outline]' : 'icon-[mdi--history]',
-      label: recent ? t('bigPicture.library') : t('bigPicture.recent')
-    },
-    { icon: 'icon-[mdi--view-dashboard-outline]', label: t('bigPicture.layout') },
-    {
-      icon: poster ? 'icon-[mdi--panorama-outline]' : 'icon-[mdi--image-outline]',
-      label: poster ? t('bigPicture.background') : t('bigPicture.poster')
-    },
-    { icon: 'icon-[mdi--fullscreen-exit]', label: t('bigPicture.close') }
-  ]
-  const art = id && !hideArt(id)
+  function cover(key: string): React.JSX.Element {
+    const name = title(key)
+    return (
+      <button
+        key={key}
+        type="button"
+        className="bp-tile"
+        aria-pressed={key === id}
+        aria-label={name}
+        onClick={() => choose(key)}
+        disabled={pending}
+      >
+        <span className="bp-fallback">{name}</span>
+        {!hideArt(key) && <GameArtwork id={key} mode="tile" />}
+      </button>
+    )
+  }
+  function arrow(direction: 'left' | 'right'): React.JSX.Element {
+    const label = t(direction === 'left' ? 'bigPicture.previous' : 'bigPicture.next')
+    return (
+      <button
+        type="button"
+        className="bp-arrow"
+        aria-label={label}
+        disabled={pending}
+        onClick={() => move(direction)}
+      >
+        <span
+          className={
+            direction === 'left' ? 'icon-[mdi--chevron-left]' : 'icon-[mdi--chevron-right]'
+          }
+        />
+      </button>
+    )
+  }
+  function shoulder(next: boolean): React.JSX.Element {
+    const label = t(next ? 'bigPicture.nextGroup' : 'bigPicture.previousGroup')
+    return (
+      <button
+        type="button"
+        className="bp-shoulder"
+        aria-label={label}
+        title={label + (next ? ' (E)' : ' (Q)')}
+        onClick={() => move(next ? 'next' : 'previous')}
+      >
+        {next ? 'RB' : 'LB'}
+      </button>
+    )
+  }
+  const showPoster = poster && !library
   return (
     <div
       ref={panel}
@@ -328,122 +300,132 @@ function BigPicture({
       aria-label={t('bigPicture.open')}
       className="bp"
       tabIndex={-1}
-      data-poster={poster}
-      data-corner={poster ? (corner?.endsWith('right') ? 'right' : 'left') : (corner ?? 'left')}
+      data-empty={!id}
+      data-library={library}
+      data-compact={compact}
+      data-poster={showPoster}
       data-clean={clean}
-      style={{ '--bp-art': art ? accent : 'var(--secondary)' } as React.CSSProperties}
-      onClick={(event) => {
-        if (clean || event.target === event.currentTarget) setClean(!clean)
+      onClick={(e) => {
+        if (clean) setClean(false)
+        else if (e.target === e.currentTarget) handle('back')
       }}
-      onContextMenu={(event) => {
-        event.preventDefault()
-        setClean(!clean)
+      onContextMenu={(e) => {
+        e.preventDefault()
+        handle('back')
+      }}
+      onWheel={(e) => {
+        if (!e.deltaY || pending) return
+        if (library && pages > 1) changePage(e.deltaY > 0 ? 1 : -1)
       }}
     >
-      {art && (
-        <div key={id + poster} className="bp-art">
-          <GameArtwork id={id} poster={poster} onLoad={onArtLoad} />
-        </div>
-      )}
+      {id && !hideArt(id) && <Backdrop id={id} poster={showPoster} grid={library && !compact} />}
+      <div className="bp-shade" />
       <div className="bp-chrome" inert={clean}>
-        <Clock />
-        <section className="bp-dock">
-          {id ? (
-            <>
-              <div aria-live="polite" className="bp-heading">
-                <GameInfo
-                  key={id}
-                  id={id}
-                  title={title(id)}
-                  hidden={hiddenTitle(id)}
-                  showArt={!!art && !poster && brandedId !== id}
-                />
-              </div>
-              <div className="bp-counter">
-                <span
-                  className={recent ? 'icon-[mdi--history]' : 'icon-[mdi--view-grid-outline]'}
-                  aria-label={recent ? t('bigPicture.recent') : t('bigPicture.library')}
-                  role="img"
-                />
-                {String(index + 1).padStart(2, '0')} <i>/</i> {String(list.length).padStart(2, '0')}
-              </div>
-              <div className="bp-shelf" data-active={control === -1}>
-                <button
-                  className="bp-arrow"
-                  disabled={pending || list.length < 2}
-                  aria-label={t('bigPicture.previous')}
-                  onClick={() => {
-                    setControl(-1)
-                    move(-1)
-                  }}
-                >
-                  <span className="icon-[mdi--chevron-left]" />
-                </button>
-                {list.slice(start, start + PAGE).map((key, offset) => (
-                  <button
-                    key={key}
-                    className="bp-tile"
-                    data-selected={key === id}
-                    aria-pressed={key === id}
-                    aria-label={title(key)}
-                    disabled={pending}
-                    onClick={() => {
-                      setControl(-1)
-                      if (key === id) void launch()
-                      else move(start + offset - index)
-                    }}
-                  >
-                    <span className="bp-fallback">{title(key)}</span>
-                    {!hideArt(key) && <GameArtwork key={String(poster)} id={key} poster={poster} />}
-                  </button>
-                ))}
-                <button
-                  className="bp-arrow"
-                  disabled={pending || list.length < 2}
-                  aria-label={t('bigPicture.next')}
-                  onClick={() => {
-                    setControl(-1)
-                    move(1)
-                  }}
-                >
-                  <span className="icon-[mdi--chevron-right]" />
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="bp-empty">
-              {!loaded
-                ? t('showcase.loadingGames')
-                : recent
-                  ? t('bigPicture.noRecent')
-                  : t('bigPicture.empty')}
-            </div>
-          )}
-          <div className="bp-commands">
-            {controls.map(({ icon, label }, n) => (
+        {library ? (
+          <button
+            type="button"
+            className="bp-back"
+            aria-label={t('bigPicture.back')}
+            onClick={() => move('back')}
+          >
+            <span className="icon-[mdi--arrow-left]" />
+          </button>
+        ) : (
+          <header className="bp-top">
+            <button
+              type="button"
+              className="bp-exit"
+              aria-label={t('bigPicture.close')}
+              title={t('bigPicture.close') + ' (F11)'}
+              onClick={close}
+            >
+              <span className="icon-[mdi--fullscreen-exit]" />
+            </button>
+            {id && (
               <button
-                key={n}
-                className={n === 0 ? 'bp-launch' : ''}
-                aria-label={label}
-                title={n === 3 ? label + ' (X)' : label}
-                aria-keyshortcuts={n === 3 ? 'X' : undefined}
-                data-active={control === n}
-                disabled={pending || ((!id || running) && n === 0)}
-                onClick={() => activate(n)}
+                type="button"
+                className="bp-open"
+                aria-label={t('bigPicture.library')}
+                title={t('bigPicture.library') + ' (↑ / Y)'}
+                onClick={() => move('library')}
+                disabled={pending}
               >
-                <span className={icon} />
-                {(n < 2 || control === n) && <strong>{label}</strong>}
+                <span className="bp-key">
+                  {connected ? 'Y' : <span className="icon-[mdi--arrow-up]" />}
+                </span>
+                <span className="icon-[mdi--view-grid-outline]" />
               </button>
-            ))}
-            <span
-              className={
-                connected ? 'icon-[mdi--gamepad-variant-outline]' : 'icon-[mdi--keyboard-outline]'
-              }
-              aria-label={connected ? t('bigPicture.connected') : t('bigPicture.keyboard')}
-              role="img"
-            />
+            )}
+            <Clock />
+          </header>
+        )}
+        {id ? (
+          <section className="bp-info">
+            <h1 aria-live="polite">{title(id)}</h1>
+            {!library && (
+              <button
+                type="button"
+                className="bp-launch"
+                onClick={launch}
+                disabled={pending || running}
+              >
+                <span className="bp-play">
+                  <span
+                    className={
+                      pending || running ? 'icon-[mdi--progress-clock]' : 'icon-[mdi--play]'
+                    }
+                  />
+                </span>
+                {pending
+                  ? t('bigPicture.launching')
+                  : running
+                    ? t('bigPicture.running')
+                    : t('bigPicture.play')}
+              </button>
+            )}
+          </section>
+        ) : (
+          <div className="bp-empty">
+            {!loaded ? t('showcase.loadingGames') : t('bigPicture.empty')}
           </div>
-        </section>
+        )}
+        {library ? (
+          <section className="bp-panel" aria-label={t('bigPicture.library')}>
+            <div className="bp-tabs">
+              {shelves.length > 1 && shoulder(false)}
+              <strong aria-live="polite">{shelf.name}</strong>
+              {shelves.length > 1 && shoulder(true)}
+            </div>
+            <div className="bp-wall">{visible.map(cover)}</div>
+            {pages > 1 && (
+              <div className="bp-pages">
+                <button
+                  type="button"
+                  aria-label={t('bigPicture.previousPage')}
+                  onClick={() => changePage(-1)}
+                >
+                  <span className="icon-[mdi--chevron-up]" />
+                </button>
+                {page + 1} / {pages}
+                <button
+                  type="button"
+                  aria-label={t('bigPicture.nextPage')}
+                  onClick={() => changePage(1)}
+                >
+                  <span className="icon-[mdi--chevron-down]" />
+                </button>
+              </div>
+            )}
+          </section>
+        ) : (
+          id && (
+            <section className="bp-shelf" aria-label={t('bigPicture.library')}>
+              {visible.length > 1 && arrow('left')}
+              {visible.map(cover)}
+              {visible.length > 1 && arrow('right')}
+            </section>
+          )
+        )}
       </div>
     </div>
   )

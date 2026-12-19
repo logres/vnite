@@ -2,6 +2,13 @@
   "bigPicture": {
     "open": "Big Picture",
     "close": "Exit",
+    "all": "All games",
+    "frequent": "Most played",
+    "back": "Back",
+    "previousGroup": "Previous group",
+    "nextGroup": "Next group",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
     "library": "Games",
     "recent": "Recently played",
     "play": "Play",

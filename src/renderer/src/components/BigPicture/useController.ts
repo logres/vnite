@@ -8,7 +8,13 @@ const keys: Record<string, BigPictureAction> = {
   ArrowDown: 'down',
   Enter: 'confirm',
   ' ': 'confirm',
-  Escape: 'back',
+  Escape: 'escape',
+  q: 'previous',
+  Q: 'previous',
+  e: 'next',
+  E: 'next',
+  y: 'library',
+  Y: 'library',
   x: 'artwork',
   X: 'artwork',
   PageUp: 'previous',
@@ -25,7 +31,7 @@ function otherModal(): boolean {
 // Keep the same edge detector across re-renders, including the frame that opens the overlay.
 export function useController(
   open: boolean,
-  dispatch: (action: BigPictureAction) => void
+  dispatch: (action: BigPictureAction) => boolean
 ): boolean {
   const [connected, setConnected] = useState(false)
   const current = useRef({ open, dispatch })
@@ -38,6 +44,7 @@ export function useController(
     let frame = 0
     let neutralRequired = false
     let hasPad = false
+    let openingKey = false
 
     function keydown(event: KeyboardEvent): void {
       const action = keys[event.key]
@@ -56,8 +63,10 @@ export function useController(
       }
       event.preventDefault()
       event.stopImmediatePropagation()
-      if (!event.repeat || event.key.startsWith('Arrow'))
-        current.current.dispatch(event.key === 'Escape' ? 'menu' : action)
+      if (event.repeat && (!event.key.startsWith('Arrow') || (openingKey && action === 'up')))
+        return
+      if (action === 'up' && !event.repeat) openingKey = false
+      if (current.current.dispatch(action) && action === 'up') openingKey = true
     }
 
     function poll(now: number): void {
@@ -79,7 +88,7 @@ export function useController(
         return
       }
       if (action && (current.current.open || action === 'menu') && !otherModal()) {
-        current.current.dispatch(action)
+        if (current.current.dispatch(action)) reader.reset()
       }
     }
     function wake(): void {

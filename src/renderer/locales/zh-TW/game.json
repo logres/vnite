@@ -2,6 +2,13 @@
   "bigPicture": {
     "open": "大螢幕模式",
     "close": "退出大螢幕",
+    "all": "全部遊戲",
+    "frequent": "常玩",
+    "back": "返回",
+    "previousGroup": "上一組",
+    "nextGroup": "下一組",
+    "previousPage": "上一頁",
+    "nextPage": "下一頁",
     "library": "遊戲庫",
     "recent": "最近遊玩",
     "play": "開始遊戲",

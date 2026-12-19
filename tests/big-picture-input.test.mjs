@@ -33,6 +33,7 @@ test('face and shoulder buttons map and trigger on rising edges', () => {
     [0, 'confirm'],
     [1, 'back'],
     [2, 'artwork'],
+    [3, 'library'],
     [4, 'previous'],
     [5, 'next']
   ]) {
