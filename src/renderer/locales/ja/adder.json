@@ -17,6 +17,7 @@
       "continueAnyway": "続ける"
     },
     "backgrounds": {
+      "autoArtwork": "おまかせ",
       "title": "背景画像",
       "noImages": "画像なし",
       "notifications": {

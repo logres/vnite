@@ -153,7 +153,7 @@ function BigPicture({
   const [recent, setRecent] = useState(false)
   const [selected, select] = useState('')
   const [poster, setPoster] = useState(
-    () => localStorage.getItem('bigPicture.artwork') !== 'background'
+    () => localStorage.getItem('bigPicture.fullBleedView') === 'poster'
   )
   const [clean, setClean] = useState(false)
   const [control, setControl] = useState(-1)
@@ -227,14 +227,15 @@ function BigPicture({
   }
 
   function onArtLoad(e: React.SyntheticEvent<HTMLImageElement>): void {
-    const theme = sampleArtwork(e.currentTarget)
+    const theme = sampleArtwork(e.currentTarget, corner)
     if (!theme) return
+    e.currentTarget.style.setProperty('--bp-position', theme.position)
     setCorner((current) => current ?? theme.corner)
     setAccent(theme.accent)
   }
   function toggleArt(): void {
     setPoster(!poster)
-    localStorage.setItem('bigPicture.artwork', poster ? 'background' : 'poster')
+    localStorage.setItem('bigPicture.fullBleedView', poster ? 'background' : 'poster')
     panel.current?.focus({ preventScroll: true })
   }
   function changeShelf(): void {

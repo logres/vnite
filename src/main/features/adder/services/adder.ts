@@ -1,6 +1,7 @@
 import { BatchGameInfo, DEFAULT_GAME_LOCAL_VALUES, DEFAULT_GAME_VALUES } from '@appTypes/models'
 import { GameMetadata, type GameImageUpscaleOptions } from '@appTypes/utils'
 import { generateUUID } from '@appUtils'
+import i18next from 'i18next'
 import log from 'electron-log/main'
 import path from 'path'
 import { ConfigDBManager, GameDBManager } from '~/core/database'
@@ -14,6 +15,9 @@ import {
 import { launcherPreset } from '~/features/launcher'
 import { scraperManager, type GameMetadataAggregationResult } from '~/features/scraper'
 import { ScraperError, logScraperError } from '~/features/scraper/errors'
+import { resolveArtwork } from '~/features/scraper/services/hdArtwork'
+import { getMatchedGridArtwork } from '~/features/scraper/providers/steamgriddb/common'
+import { createScraperFetch } from '~/features/scraper/request'
 import { cacheDescriptionImages } from '~/features/scraper/services/descriptionImageCache'
 import { getGameFolders, inferRootPath, selectPathDialog } from '~/utils'
 
@@ -215,6 +219,9 @@ export async function addGameToDB({
       gameDoc.record.storageSize = await calculateStorageSizeForPath(gameLocalDoc.utils.rootPath)
     }
 
+    const hdArtwork =
+      (await ConfigDBManager.getConfigValue('game.scraper.common.hdArtworkOnAdd')) !== false
+
     // Prepare image fetching tasks
     const imagePromises: {
       covers: Promise<string[]>
@@ -282,7 +289,7 @@ export async function addGameToDB({
           logScraperError(err, 'aggregate', 'optional game logos', 'warn')
           return []
         })
-    } else {
+    } else if (!hdArtwork) {
       // Use fallback data source steamgriddb to fetch logos
       imagePromises.logos = scraperManager
         .getGameLogos(
@@ -308,6 +315,25 @@ export async function addGameToDB({
 
     const [covers, backgrounds, icons, logos, score] = imageResults
 
+    const artwork = hdArtwork
+      ? await resolveArtwork(
+          {
+            provider: dataSource,
+            id: dataSourceId,
+            names: [baseMetadata.originalName || '', baseMetadata.name],
+            relatedSites: baseMetadata.relatedSites ?? [],
+            language: i18next.t('scraper:steam.config.apiLanguageCode'),
+            manualBackground: !!backgroundUrl,
+            originals: { cover: covers, background: backgrounds, logo: logos }
+          },
+          createScraperFetch(4500),
+          getMatchedGridArtwork
+        ).catch((error) => {
+          logScraperError(error, 'aggregate', 'optional HD artwork', 'warn')
+          return undefined
+        })
+      : undefined
+
     if (score !== null) {
       gameDoc.record.score = score.score
       gameDoc.record.scoreSource = score.source
@@ -323,9 +349,15 @@ export async function addGameToDB({
     ]
 
     // Prepare all image saving operations
-    if (covers.length > 0 && covers[0]) {
+    // Keep local provider paths, but never retry rejected remote files outside HD validation.
+    const fallback = (url?: string): string | undefined =>
+      artwork && url && /^https?:\/\//i.test(url) ? undefined : url
+    const cover = artwork?.cover ?? fallback(covers[0])
+    const background = artwork?.background ?? fallback(backgrounds[0])
+    const logo = artwork?.logo ?? fallback(logos?.[0])
+    if (cover) {
       dbPromises.push(
-        GameDBManager.setGameImage(dbId, 'cover', covers[0]).catch((err) => {
+        GameDBManager.setGameImage(dbId, 'cover', cover).catch((err) => {
           log.warn(`[Adder] Failed to save game cover: ${err.message}`)
         })
       )
@@ -342,9 +374,9 @@ export async function addGameToDB({
           log.warn(`[Adder] Failed to save game background from URL: ${err.message}`)
         })
       )
-    } else if (backgrounds.length > 0 && backgrounds[0]) {
+    } else if (background) {
       const backgroundImage = await tryUpscaleGameImage(
-        backgrounds[0],
+        background,
         upscaleEnabled,
         upscaleOptionsOverride
       )
@@ -370,9 +402,9 @@ export async function addGameToDB({
       )
     }
 
-    if (logos.length > 0 && logos[0]) {
+    if (logo) {
       dbPromises.push(
-        GameDBManager.setGameImage(dbId, 'logo', logos[0].toString()).catch((err) => {
+        GameDBManager.setGameImage(dbId, 'logo', logo).catch((err) => {
           log.warn(`[Adder] Failed to save game logo: ${err.message}`)
         })
       )

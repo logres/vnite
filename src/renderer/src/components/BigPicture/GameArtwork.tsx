@@ -15,7 +15,7 @@ export function GameArtwork({
   poster: boolean
   onLoad?: React.ReactEventHandler<HTMLImageElement>
 }): React.JSX.Element {
-  const [image, setImage] = useState<{ url: string; ratio: number }>()
+  const [ready, setReady] = useState(false)
   const sources = poster ? posters : onLoad ? scenery : thumbnails
   const picture = sources.reduceRight<React.ReactNode>(
     (fallback, type) => (
@@ -23,27 +23,22 @@ export function GameArtwork({
         key={type}
         gameId={id}
         type={type}
-        fit="contain"
+        fit={poster ? 'contain' : 'cover'}
         alt=""
         className="bp-image"
         onLoad={(event) => {
-          const img = event.currentTarget
-          setImage({ url: img.currentSrc, ratio: img.naturalWidth / img.naturalHeight })
+          setReady(true)
           onLoad?.(event)
         }}
-        onError={() => setImage(undefined)}
+        onError={() => setReady(false)}
         fallback={fallback}
       />
     ),
     null
   )
 
-  // Keep the original visible when filling the screen would cut away over 24%.
-  const target = onLoad ? innerWidth / innerHeight : 1.72
-  const fit = poster || (image && Math.min(image.ratio / target, target / image.ratio) < 0.76)
   return (
-    <div className="bp-artwork" data-fit={fit} data-ready={!!image}>
-      {image && <img className="bp-wash" alt="" src={image.url} />}
+    <div className="bp-artwork" data-ready={ready}>
       {picture}
     </div>
   )
