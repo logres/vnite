@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createGamepadReader } from '../src/renderer/src/components/BigPicture/input.ts'
+
+function pad(index = 0, buttons = [], axes = [0, 0]) {
+  return {
+    index,
+    mapping: 'standard',
+    buttons: Array.from({ length: 16 }, (_, i) => ({
+      pressed: buttons.includes(i),
+      value: buttons.includes(i) ? 1 : 0
+    })),
+    axes
+  }
+}
+
+test('first Start press works, then buttons require release, including after reset', () => {
+  const reader = createGamepadReader()
+  assert.equal(reader.poll([pad(0, [9])], 0), 'menu')
+  reader.reset()
+  assert.equal(reader.poll([pad(0, [9])], 20), null)
+  assert.equal(reader.poll([pad()], 40), null)
+  assert.equal(reader.poll([pad(0, [9])], 60), 'menu')
+  assert.equal(reader.poll([pad(0, [9])], 80), null)
+})
+
+test('face and shoulder buttons map and trigger on rising edges', () => {
+  const reader = createGamepadReader()
+  for (const [button, action] of [
+    [0, 'confirm'],
+    [1, 'back'],
+    [4, 'previous'],
+    [5, 'next']
+  ]) {
+    assert.equal(reader.poll([pad(0, [button])], button * 100), action)
+    assert.equal(reader.poll([pad(0, [button])], button * 100 + 10), null)
+    reader.poll([pad()], button * 100 + 20)
+  }
+})
+
+test('D-pad repeats after a delay and stops on release', () => {
+  const reader = createGamepadReader()
+  assert.equal(reader.poll([pad(0, [14])], 0), 'left')
+  assert.equal(reader.poll([pad(0, [14])], 349), null)
+  assert.equal(reader.poll([pad(0, [14])], 350), 'left')
+  assert.equal(reader.poll([pad(0, [14])], 459), null)
+  assert.equal(reader.poll([pad(0, [14])], 460), 'left')
+  reader.poll([pad()], 470)
+  assert.equal(reader.poll([pad(0, [12])], 480), 'up')
+})
+
+test('stick uses engage and release thresholds with hysteresis', () => {
+  const reader = createGamepadReader()
+  assert.equal(reader.poll([pad(0, [], [0.45, 0])], 0), null)
+  assert.equal(reader.poll([pad(0, [], [0.6, 0])], 10), 'right')
+  assert.equal(reader.poll([pad(0, [], [0.4, 0])], 20), null)
+  assert.equal(reader.poll([pad(0, [], [0.2, 0])], 30), null)
+  assert.equal(reader.poll([pad(0, [], [-0.6, 0])], 40), 'left')
+})
+
+test('reset blocks held direction until it changes or releases', () => {
+  const reader = createGamepadReader()
+  assert.equal(reader.poll([pad(0, [15])], 0), 'right')
+  reader.reset()
+  assert.equal(reader.poll([pad(0, [15])], 1000), null)
+  assert.equal(reader.poll([pad()], 1010), null)
+  assert.equal(reader.poll([pad(0, [15])], 1020), 'right')
+})
+
+test('multiple pads and hot plug are tracked independently', () => {
+  const reader = createGamepadReader()
+  assert.equal(reader.poll([pad(0, [0]), pad(1)], 0), 'confirm')
+  assert.equal(reader.poll([pad(0, [0]), pad(1, [1])], 10), 'back')
+  reader.poll([null, pad(1, [1])], 20)
+  assert.equal(reader.poll([pad(0, [0]), pad(1, [1])], 30), 'confirm')
+})

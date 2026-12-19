@@ -1,0 +1,111 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createGamepadReader, type BigPictureAction } from './input'
+
+const keys: Record<string, BigPictureAction> = {
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  Enter: 'confirm',
+  ' ': 'confirm',
+  Escape: 'back',
+  PageUp: 'previous',
+  PageDown: 'next',
+  F11: 'menu'
+}
+
+function otherModal(): boolean {
+  return !!document.querySelector(
+    'dialog[open], [role="alertdialog"], [role="dialog"]:not(.bp), .modal.active'
+  )
+}
+
+// Keep the same edge detector across re-renders, including the frame that opens the overlay.
+export function useController(
+  open: boolean,
+  dispatch: (action: BigPictureAction) => void
+): boolean {
+  const [connected, setConnected] = useState(false)
+  const current = useRef({ open, dispatch })
+  useLayoutEffect(() => {
+    current.current = { open, dispatch }
+  })
+
+  useEffect(() => {
+    const reader = createGamepadReader()
+    let frame = 0
+    let neutralRequired = false
+    let hasPad = false
+
+    function keydown(event: KeyboardEvent): void {
+      const action = keys[event.key]
+      if (
+        !action ||
+        (!current.current.open && action !== 'menu') ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        otherModal()
+      )
+        return
+      if (action === 'confirm' && (event.target as HTMLElement)?.closest('.bp button')) {
+        if (event.repeat) event.preventDefault()
+        return
+      }
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (!event.repeat || event.key.startsWith('Arrow'))
+        current.current.dispatch(event.key === 'Escape' ? 'menu' : action)
+    }
+
+    function poll(now: number): void {
+      frame = 0
+      if (!document.hasFocus() || document.hidden) return
+      const pads = navigator.getGamepads?.() ?? []
+      const live = pads.some((pad) => pad?.mapping === 'standard')
+      if (live !== hasPad) {
+        hasPad = live
+        setConnected(live)
+      }
+      // Park on disconnect. Chromium wakes us when the next pad becomes available.
+      const action = reader.poll(pads, now)
+      if (!live) return
+      frame = requestAnimationFrame(poll)
+      if (neutralRequired) {
+        reader.reset()
+        neutralRequired = false
+        return
+      }
+      if (action && (current.current.open || action === 'menu') && !otherModal()) {
+        current.current.dispatch(action)
+      }
+    }
+    function wake(): void {
+      if (!frame) frame = requestAnimationFrame(poll)
+    }
+    function suspend(): void {
+      cancelAnimationFrame(frame)
+      frame = 0
+      neutralRequired = true
+    }
+    function visibility(): void {
+      if (document.hidden) suspend()
+      else wake()
+    }
+    window.addEventListener('keydown', keydown, true)
+    window.addEventListener('gamepadconnected', wake)
+    window.addEventListener('focus', wake)
+    window.addEventListener('blur', suspend)
+    document.addEventListener('visibilitychange', visibility)
+    wake()
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('keydown', keydown, true)
+      window.removeEventListener('gamepadconnected', wake)
+      window.removeEventListener('focus', wake)
+      window.removeEventListener('blur', suspend)
+      document.removeEventListener('visibilitychange', visibility)
+    }
+  }, [])
+  return connected
+}

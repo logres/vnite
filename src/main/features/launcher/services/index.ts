@@ -3,6 +3,7 @@ import { BrowserWindow } from 'electron'
 import log from 'electron-log/main.js'
 import { ConfigDBManager, GameDBManager } from '~/core/database'
 import { eventBus } from '~/core/events'
+import { hasGameSession } from '~/features/monitor'
 import { ipcManager } from '~/core/ipc'
 import { delay } from '~/utils'
 import { fileLauncher, scriptLauncher, urlLauncher } from './launcher'
@@ -37,7 +38,8 @@ export async function launcher(gameId: string): Promise<void> {
     }
     if (hideWindowAfterGameStart && mainWindow) {
       await delay(1000) // Delay to improve user experience
-      mainWindow.hide()
+      // A short-lived game may have already exited and restored the window.
+      if (hasGameSession(gameId) && !mainWindow.isDestroyed()) mainWindow.hide()
     }
     // Emit event after launching the game
     eventBus.emit(

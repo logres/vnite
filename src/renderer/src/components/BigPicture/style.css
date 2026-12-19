@@ -1,0 +1,310 @@
+.bp {
+  --u: min(1vw, 1.78vh);
+  --edge: max(4.8vw, (100vw - 198vh) / 2);
+  --paper: #fffaf0;
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  isolation: isolate;
+  overflow: hidden;
+  user-select: none;
+  outline: none;
+  -webkit-app-region: no-drag;
+  font-size: calc(1.42 * var(--u));
+  line-height: 1.35;
+  font-weight: 500;
+  color: #fff;
+  background: radial-gradient(ellipse at 80% 26%, #34567d, transparent 65%), #10192b;
+}
+.bp-art,
+.bp-chrome {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.bp-art {
+  animation: bp-in 320ms ease-out;
+}
+.bp .bp-image {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.bp-chrome {
+  --direction: 90deg;
+  --tint: color-mix(in srgb, var(--bp-accent) 10%, #020d1d);
+  background:
+    linear-gradient(
+      var(--direction),
+      color-mix(in srgb, var(--tint) 88%, transparent),
+      color-mix(in srgb, var(--tint) 58%, transparent) 29%,
+      transparent 68%
+    ),
+    linear-gradient(0deg, #03122466, transparent 38%);
+  transition: opacity 220ms;
+  text-shadow: 0 2px 12px #000a;
+}
+.bp[data-clean='true'] .bp-chrome {
+  opacity: 0;
+  visibility: hidden;
+}
+.bp button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  text-shadow: inherit;
+}
+.bp button:disabled {
+  cursor: default;
+}
+.bp button:focus-visible {
+  outline: 3px solid var(--bp-accent);
+  outline-offset: 4px;
+}
+.bp-clock,
+.bp-dock {
+  position: absolute;
+  left: var(--edge);
+}
+.bp-clock {
+  top: 7vh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28em;
+}
+.bp-clock time {
+  font-size: 3.25em;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  font-family: 'Segoe UI', sans-serif;
+}
+.bp-clock span {
+  font-size: 1.02em;
+  letter-spacing: 0.045em;
+}
+.bp-dock {
+  width: calc(40 * var(--u));
+  bottom: 7.8vh;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  row-gap: 1.36em;
+}
+.bp-heading {
+  min-width: 0;
+  animation: bp-in 0.22s ease-out;
+}
+.bp h1 {
+  font-size: 2.08em;
+  line-height: 1.24;
+  font-weight: 650;
+  margin: 0 0 0.32em;
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.bp-meta,
+.bp-counter,
+.bp-commands,
+.bp-shelf {
+  display: flex;
+  align-items: center;
+}
+.bp-meta {
+  gap: 0.64em;
+  font-size: 0.92em;
+  color: #eef5ff;
+  font-weight: 450;
+}
+.bp-meta span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bp-meta span + span::before {
+  content: '·';
+  font-weight: 700;
+  margin-right: 0.64em;
+  color: var(--bp-accent);
+}
+.bp-counter {
+  font-size: 0.87em;
+  gap: 0.42em;
+  font-variant-numeric: tabular-nums;
+  padding-left: 0.8em;
+  line-height: 1.43;
+}
+.bp-counter i {
+  opacity: 0.6;
+  font-style: normal;
+}
+.bp-counter span {
+  font-size: 1.22em;
+  color: var(--bp-accent);
+  margin-right: 0.2em;
+}
+.bp-shelf,
+.bp-commands,
+.bp-empty {
+  grid-column: 1/-1;
+}
+.bp-shelf {
+  gap: calc(0.93 * var(--u));
+  height: calc(4.9 * var(--u));
+  position: relative;
+}
+.bp .bp-tile {
+  position: relative;
+  width: calc(7.17 * var(--u));
+  height: calc(4.18 * var(--u));
+  overflow: hidden;
+  border-radius: calc(0.48 * var(--u));
+  background: linear-gradient(140deg, #385172, #101c31);
+  box-shadow: 0 4px 12px #06162f42;
+  opacity: 0.68;
+  transition:
+    transform 170ms,
+    opacity 170ms;
+}
+.bp-tile[data-selected='true'] {
+  opacity: 1;
+  outline: max(2px, 0.18vw) solid var(--bp-accent);
+  outline-offset: max(2px, 0.16vw);
+}
+.bp-shelf[data-active='true'] .bp-tile[data-selected='true'] {
+  transform: scale(1.065);
+  outline-color: white;
+  box-shadow: 0 0 1.1em color-mix(in srgb, var(--bp-accent) 45%, transparent);
+}
+.bp-tile:hover {
+  opacity: 1;
+}
+.bp-fallback {
+  position: absolute;
+  inset-inline: 7%;
+  font-size: 0.83em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.bp .bp-arrow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.7em;
+  font-size: 1.3em;
+  opacity: 0.85;
+}
+.bp-arrow:first-child {
+  right: 100%;
+}
+.bp-arrow:last-child {
+  left: 100%;
+}
+.bp-arrow:disabled {
+  visibility: hidden;
+}
+.bp-commands {
+  border-top: 1px solid #ffffff40;
+  padding-top: 1.04em;
+  gap: 0.53em;
+  font-size: 1.02em;
+}
+.bp-commands > span {
+  margin-left: auto;
+  font-size: 1.38em;
+  opacity: 0.8;
+}
+.bp-commands button {
+  position: relative;
+  isolation: isolate;
+  gap: 0.38em;
+  min-width: 2.4em;
+  height: 2.65em;
+  padding: 0 0.53em;
+}
+.bp-commands button span {
+  font-size: 1.35em;
+}
+.bp-commands strong {
+  font-weight: 550;
+  white-space: nowrap;
+}
+.bp-commands button:is([data-active='true'], :hover),
+.bp-commands:not(:has([data-active='true'])) .bp-launch {
+  color: #122235;
+  text-shadow: none;
+  padding-inline: 1.05em;
+}
+.bp-commands button:is([data-active='true'], :hover)::before,
+.bp-commands:not(:has([data-active='true'])) .bp-launch::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transform: skewX(-9deg);
+  background: var(--paper);
+  box-shadow:
+    -0.17em 0 var(--tint),
+    -0.43em 0 var(--bp-accent);
+}
+.bp-commands button[data-active='true']::before {
+  outline: 2px solid var(--bp-accent);
+  outline-offset: 3px;
+}
+.bp-commands button:disabled {
+  opacity: 0.62;
+}
+.bp-empty {
+  font-size: 1.2em;
+}
+.bp[data-corner$='right'] .bp-chrome {
+  --direction: 270deg;
+}
+.bp[data-corner$='right'] :is(.bp-clock, .bp-dock) {
+  left: auto;
+  right: var(--edge);
+}
+.bp[data-corner$='right'] .bp-clock {
+  text-align: right;
+}
+.bp[data-corner^='bottom'] .bp-chrome {
+  background: linear-gradient(0deg, #030c1cf5, #050d1fc4 18%, #030b1859 39%, transparent 61%);
+}
+.bp[data-corner^='bottom'] .bp-clock {
+  top: auto;
+  bottom: 8.1vh;
+  left: auto;
+  right: var(--edge);
+  text-align: right;
+}
+.bp[data-corner='bottom-right'] .bp-clock {
+  right: auto;
+  left: var(--edge);
+  text-align: left;
+}
+@keyframes bp-in {
+  from {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp .bp-tile,
+  .bp-chrome {
+    transition: none;
+  }
+  .bp-art,
+  .bp-heading {
+    animation: none;
+  }
+}

@@ -18,6 +18,7 @@ import { useLogStore } from '~/pages/Log'
 import { cn } from '~/utils'
 import { CloudSyncInfo } from '../pages/Config/CloudSync/Info'
 import { useCloudSyncStore } from '../pages/Config/CloudSync/store'
+import { BigPictureButton } from './BigPicture'
 import { LibraryTitlebarContent } from './LibraryTitlebarContent'
 import { useTheme } from './ThemeProvider'
 
@@ -380,6 +381,7 @@ export function Titlebar(): React.JSX.Element {
             </TooltipContent>
           </Tooltip>
 
+          <BigPictureButton />
           {/* Log view button */}
           <Tooltip>
             <TooltipTrigger>

@@ -74,6 +74,7 @@ type MainIpcEvents =
   | {
       // Handler events (request-response communication from renderer to main)
       'monitor:get-status': () => MonitorStatus
+      'window:big-picture': (enabled: boolean) => void
 
       'system:select-path-dialog': (
         properties: NonNullable<Electron.OpenDialogOptions['properties']>,
@@ -409,6 +410,7 @@ type RendererIpcEvents = {
 
   'window:maximized': []
   'window:unmaximized': []
+  'window:big-picture-exited': []
 
   'updater:update-error': [error: string]
   'updater:update-available': [

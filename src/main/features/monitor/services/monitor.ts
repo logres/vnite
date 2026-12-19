@@ -15,6 +15,7 @@ import { eventBus } from '~/core/events'
 import { ipcManager } from '~/core/ipc'
 import { ActiveGameInfo, backupGameSave } from '~/features/game'
 import { updateRecentGamesInTray } from '~/features/system'
+import { restoreBigPictureWindowAfterGameExit } from '~/features/system/services/bigPictureWindow'
 import { simulateHotkey } from '~/utils'
 import {
   refreshCollector,
@@ -130,6 +131,10 @@ export async function stopProcessMonitor(): Promise<void> {
   invalidateForeground()
   stopCollector()
   await syncForegroundHook(false)
+}
+
+export function hasGameSession(gameId: string): boolean {
+  return sessions.has(gameId)
 }
 
 // Start recording immediately after a launch; the collector supplies the process details.
@@ -484,6 +489,7 @@ class GameSession {
 
   private async restoreWindowAfterGameExit(): Promise<void> {
     try {
+      if (restoreBigPictureWindowAfterGameExit()) return
       const showWindowAfterGameExit = await ConfigDBManager.getConfigValue(
         'general.showWindowAfterGameExit'
       )

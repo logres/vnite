@@ -2,6 +2,7 @@ import { generateUUID } from '@appUtils'
 import { app, OpenDialogOptions } from 'electron'
 import { ipcManager } from '~/core/ipc'
 import { mainWindow } from '~/index'
+import { setBigPictureWindow } from './services/bigPictureWindow'
 import {
   checkAdminPermissions,
   checkIfDirectoryNeedsAdminRights,
@@ -35,6 +36,10 @@ import {
 } from './services'
 
 export function setupSystemIPC(): void {
+  ipcManager.handle('window:big-picture', (_, enabled: boolean) => {
+    setBigPictureWindow(mainWindow, enabled)
+  })
+
   ipcManager.on('window:minimize', () => {
     mainWindow.minimize()
   })

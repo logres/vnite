@@ -1,4 +1,24 @@
 {
+  "bigPicture": {
+    "open": "Big Picture",
+    "close": "Exit",
+    "library": "Games",
+    "recent": "Recently played",
+    "play": "Play",
+    "launching": "Launching…",
+    "running": "Running",
+    "played": "{{time, gameTime}} played",
+    "new": "Not yet played",
+    "private": "Hidden game",
+    "connected": "Gamepad connected",
+    "keyboard": "Keyboard",
+    "layout": "Layout",
+    "previous": "Previous game",
+    "next": "Next game",
+    "empty": "No playable local games in this view",
+    "noRecent": "No recent local games",
+    "windowError": "Could not switch full screen mode"
+  },
   "librarybar": {
     "home": "Home",
     "collections": "Collections",

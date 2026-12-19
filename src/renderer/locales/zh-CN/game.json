@@ -1,4 +1,24 @@
 {
+  "bigPicture": {
+    "open": "大屏模式",
+    "close": "退出大屏",
+    "library": "游戏库",
+    "recent": "最近游玩",
+    "play": "开始游戏",
+    "launching": "正在启动…",
+    "running": "运行中",
+    "played": "已玩 {{time, gameTime}}",
+    "new": "尚未游玩",
+    "private": "已隐藏游戏",
+    "connected": "手柄已连接",
+    "keyboard": "键盘",
+    "layout": "布局",
+    "previous": "上一款",
+    "next": "下一款",
+    "empty": "当前筛选下没有可启动的本地游戏",
+    "noRecent": "最近没有玩过本地游戏",
+    "windowError": "无法切换全屏模式"
+  },
   "librarybar": {
     "home": "主页",
     "collections": "收藏",

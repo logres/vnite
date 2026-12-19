@@ -1,2 +1,7 @@
 export { setupProcessMonitorIPC } from './ipc'
-export { setupProcessMonitor, startMonitor, stopProcessMonitor } from './services/monitor'
+export {
+  hasGameSession,
+  setupProcessMonitor,
+  startMonitor,
+  stopProcessMonitor
+} from './services/monitor'
