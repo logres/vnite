@@ -139,6 +139,10 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+.bp h1:not(:has(.bp-logo)) {
+  font-size: 1.65em;
+  margin-bottom: 0.4em;
+}
 .bp h1:has(.bp-logo) span {
   position: absolute;
   clip-path: inset(50%);

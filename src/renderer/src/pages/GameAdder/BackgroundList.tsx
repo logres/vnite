@@ -3,7 +3,6 @@ import i18next from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { useConfigState } from '~/hooks'
 import { ipcManager } from '~/app/ipc'
 import { Button } from '~/components/ui/button'
 import { UpscaleConfigControl } from '~/components/utils/UpscaleConfigControl'
@@ -15,8 +14,6 @@ export function BackgroundList(): React.JSX.Element {
   const { t } = useTranslation(['adder', 'game'])
   const { sessionId, draft, backgroundList, updateDraft } = useGameAdderStore()
   const { backgroundUrl, dbId, enableUpscale, dataSource, dataSourceId } = draft
-  const [hd] = useConfigState('game.scraper.common.hdArtworkOnAdd')
-  const automatic = !dbId && hd !== false
   const pageRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let active = true
@@ -27,10 +24,9 @@ export function BackgroundList(): React.JSX.Element {
       .then((images) => {
         if (!isCurrent()) return
         useGameAdderStore.setState({ backgroundList: images })
-        updateDraft({ backgroundUrl: automatic ? '' : images[0] || '' })
+        updateDraft({ backgroundUrl: images[0] || '' })
         if (images.length)
           toast.success(i18next.t('adder:gameAdder.backgrounds.notifications.success'), { id })
-        else if (automatic) toast.dismiss(id)
         else toast.error(i18next.t('adder:gameAdder.backgrounds.notifications.noImages'), { id })
       })
       .catch((error) => {
@@ -46,7 +42,7 @@ export function BackgroundList(): React.JSX.Element {
       active = false
       toast.dismiss(id)
     }
-  }, [sessionId, dataSource, dataSourceId, updateDraft, automatic])
+  }, [sessionId, dataSource, dataSourceId, updateDraft])
 
   useEffect(() => {
     pageRef.current?.focus()
@@ -61,7 +57,7 @@ export function BackgroundList(): React.JSX.Element {
       return
     const images = state.backgroundList
     const index = images.indexOf(state.draft.backgroundUrl)
-    if (index === -1 && !automatic) return
+    if (index === -1) return
     if (event.key === 'Enter') {
       event.preventDefault()
       gameAdderFlow.confirmBackground()
@@ -71,13 +67,7 @@ export function BackgroundList(): React.JSX.Element {
     const offset = offsets[event.key as keyof typeof offsets]
     if (offset === undefined) return
     event.preventDefault()
-    if (!images.length) return
-    const target =
-      index < 0
-        ? offset > 0
-          ? 0
-          : images.length - 1
-        : (index + offset + images.length * 2) % images.length
+    const target = (index + offset + images.length * 2) % images.length
     updateDraft({ backgroundUrl: images[target] })
     pageRef.current?.querySelector(`[data-background-index="${target}"]`)?.scrollIntoView({
       behavior: 'smooth',
@@ -120,16 +110,6 @@ export function BackgroundList(): React.JSX.Element {
         )}
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
-        {automatic && (
-          <Button
-            className="mr-auto"
-            variant={backgroundUrl ? 'outline' : 'default'}
-            aria-pressed={!backgroundUrl}
-            onClick={() => updateDraft({ backgroundUrl: '' })}
-          >
-            {t('gameAdder.backgrounds.autoArtwork')}
-          </Button>
-        )}
         {!dbId && (
           <UpscaleConfigControl
             checked={enableUpscale}

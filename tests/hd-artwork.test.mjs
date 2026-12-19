@@ -5,6 +5,7 @@ import {
   chooseArtwork,
   exactGridId,
   releaseArtwork,
+  ratedVndbCover,
   resolveArtwork,
   steamArtwork,
   uniqueSteamLink
@@ -16,6 +17,7 @@ const box = {
   url: 'https://t.vndb.org/cv/12/412.jpg',
   type: 'pkgfront',
   sexual: 0,
+  votecount: 1,
   violence: 0,
   dims: [1200, 1800]
 }
@@ -62,7 +64,8 @@ test('localized, hashed Steam paths stay under the requested app', () => {
     'schinese'
   )
   assert.ok(r.logo[0].endsWith('/apps/12/' + path))
-  assert.ok(r.background[0].endsWith('/apps/12/library_hero_2x.jpg'))
+  assert.ok(r.background[0].endsWith('/apps/12/capsule_616x353_2x.jpg'))
+  assert.ok(r.background.every((url) => !url.includes('hero')))
   assert.deepEqual(steamArtwork('../', {}, 'english'), {})
 })
 test('reject corrupt, opaque, blank and oversized logos before picking a transparent one', async () => {
@@ -133,7 +136,7 @@ test('VNDB to Steam resolves each type, retains a manual background, and skips u
   )
   assert.deepEqual(r.cover, cover)
   assert.equal(r.background, undefined)
-  assert.ok(!calls.some((c) => c.includes('hero')))
+  assert.ok(!calls.some((c) => c.includes('capsule_616') || c.includes('header')))
   assert.ok(calls.includes('logo@98765'))
 })
 test('optional lookups can all fail without breaking an add', async () => {
@@ -195,4 +198,82 @@ test('prefer a much sharper VNDB cover to a small Steam capsule, without probing
   )
   assert.deepEqual(r.cover, large)
   assert.ok(!calls.some((url) => url.endsWith('600x900.jpg')))
+})
+
+test('automatic imports never fetch gallery images or community heroes, even without Steam artwork', async () => {
+  const calls = []
+  const gallery = 'https://t.vndb.org/sf/10/110.jpg'
+  const result = await resolveArtwork(
+    {
+      provider: 'vndb',
+      id: 'v42',
+      names: ['Tales 2'],
+      relatedSites: [],
+      manualBackground: false,
+      language: 'english',
+      originals: { background: [gallery] }
+    },
+    async (url) => {
+      calls.push(url)
+      return Response.json({ results: [] })
+    },
+    async (_names, _steam, kinds) => {
+      calls.push(...kinds)
+      return { background: [gallery] }
+    }
+  )
+  assert.equal(result.background, undefined)
+  assert.ok(!calls.includes('background') && !calls.includes(gallery))
+})
+test('VNDB automatic poster lookup only requests the cover and checks its rating', async () => {
+  for (const image of [
+    box,
+    { ...box, votecount: 0 },
+    { ...box, sexual: 0.1 },
+    { ...box, violence: 1 },
+    null
+  ]) {
+    const fields = []
+    const result = await ratedVndbCover('v42', async (_url, opts) => {
+      fields.push(JSON.parse(opts.body).fields)
+      return Response.json({ results: [{ image }] })
+    })
+    assert.deepEqual(result, image === box ? [box.url] : [])
+    assert.ok(!fields[0].includes('screenshots'))
+  }
+})
+
+test('Steam store posters stay scoped to the requested app, never its library scene', async () => {
+  const filename = 'b'.repeat(40) + '/capsule_616x353_schinese_2x.jpg'
+  const image = await sharp({
+    create: { width: 1232, height: 706, channels: 3, background: '#fff' }
+  })
+    .jpeg()
+    .toBuffer()
+  const calls = []
+  const result = await resolveArtwork(
+    {
+      provider: 'steam',
+      id: '123',
+      names: ['Example'],
+      relatedSites: [],
+      manualBackground: false,
+      language: 'schinese',
+      originals: {}
+    },
+    async (url) => {
+      calls.push(url)
+      if (url.includes('GetItems'))
+        return Response.json({
+          response: {
+            store_items: [{ appid: 123, success: 1, assets: { main_capsule_2x: filename } }]
+          }
+        })
+      if (url.endsWith('/apps/123/' + filename)) return new Response(image)
+      throw Error('missing')
+    },
+    async () => ({})
+  )
+  assert.deepEqual(result.background, image)
+  assert.ok(!calls.some((url) => url.includes('hero')))
 })

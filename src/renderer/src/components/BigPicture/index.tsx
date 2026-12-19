@@ -156,6 +156,7 @@ function BigPicture({
     () => localStorage.getItem('bigPicture.fullBleedView') === 'poster'
   )
   const [clean, setClean] = useState(false)
+  const [brandedId, setBrandedId] = useState('')
   const [control, setControl] = useState(-1)
   const [corner, setCorner] = useState<Corner>()
   const [accent, setAccent] = useState('#91ddf8')
@@ -227,6 +228,15 @@ function BigPicture({
   }
 
   function onArtLoad(e: React.SyntheticEvent<HTMLImageElement>): void {
+    // Store capsules and social preview cards normally carry the title already.
+    // Keep the localized name, without a second oversized logo.
+    const { naturalWidth: w, naturalHeight: h } = e.currentTarget
+    const branded =
+      (w === 1232 && h === 706) ||
+      (w === 920 && h === 430) ||
+      (w === 1200 && h === 630) ||
+      (w === 1280 && h === 675)
+    setBrandedId(branded ? id : '')
     const theme = sampleArtwork(e.currentTarget, corner)
     if (!theme) return
     e.currentTarget.style.setProperty('--bp-position', theme.position)
@@ -348,7 +358,7 @@ function BigPicture({
                   id={id}
                   title={title(id)}
                   hidden={hiddenTitle(id)}
-                  showArt={!!art}
+                  showArt={!!art && !poster && brandedId !== id}
                 />
               </div>
               <div className="bp-counter">

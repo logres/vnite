@@ -1,5 +1,6 @@
 import i18next from 'i18next'
 import { toast } from 'sonner'
+import { useConfigStore } from '~/stores'
 import { ipcManager } from '~/app/ipc'
 import { useGameMetadataUpdaterStore } from '../GameMetadataUpdater/store'
 import { getLibraryDuplicateIds, type DuplicateCheckInput } from '~/utils/gameDuplicates'
@@ -56,8 +57,9 @@ function finish(state: GameAdderState): void {
 }
 
 function continueAfterReview(state: GameAdderState): void {
-  // Review sourced games before backgrounds, and local games before submission.
-  if (state.draft.dataSource === 'none') finish(state)
+  const automatic =
+    useConfigStore.getState().getConfigValue('game.scraper.common.hdArtworkOnAdd') !== false
+  if (state.draft.dataSource === 'none' || (automatic && !state.draft.dbId)) finish(state)
   else state.goTo('backgrounds')
 }
 

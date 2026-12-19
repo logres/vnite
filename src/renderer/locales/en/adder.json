@@ -17,7 +17,6 @@
       "continueAnyway": "Continue"
     },
     "backgrounds": {
-      "autoArtwork": "Auto-select",
       "title": "Background Image",
       "noImages": "No images",
       "notifications": {

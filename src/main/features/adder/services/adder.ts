@@ -15,7 +15,7 @@ import {
 import { launcherPreset } from '~/features/launcher'
 import { scraperManager, type GameMetadataAggregationResult } from '~/features/scraper'
 import { ScraperError, logScraperError } from '~/features/scraper/errors'
-import { resolveArtwork } from '~/features/scraper/services/hdArtwork'
+import { ratedVndbCover, resolveArtwork } from '~/features/scraper/services/hdArtwork'
 import { getMatchedGridArtwork } from '~/features/scraper/providers/steamgriddb/common'
 import { createScraperFetch } from '~/features/scraper/request'
 import { cacheDescriptionImages } from '~/features/scraper/services/descriptionImageCache'
@@ -222,6 +222,11 @@ export async function addGameToDB({
     const hdArtwork =
       (await ConfigDBManager.getConfigValue('game.scraper.common.hdArtworkOnAdd')) !== false
 
+    const rated =
+      hdArtwork && dataSource === 'vndb'
+        ? ratedVndbCover(dataSourceId, createScraperFetch(4500)).catch(() => [])
+        : undefined
+
     // Prepare image fetching tasks
     const imagePromises: {
       covers: Promise<string[]>
@@ -229,21 +234,24 @@ export async function addGameToDB({
       icons?: Promise<string[]>
       logos?: Promise<string[]>
     } = {
-      covers: scraperManager
-        .getGameCovers(dataSource, { type: 'id', value: dataSourceId })
-        .catch((err) => {
-          logScraperError(err, 'aggregate', 'optional game covers', 'warn')
-          return []
-        }),
-      // Use backgroundUrl if provided, otherwise fetch from scraper
-      backgrounds: !backgroundUrl
-        ? scraperManager
-            .getGameBackgrounds(dataSource, { type: 'id', value: dataSourceId })
-            .catch((err) => {
-              logScraperError(err, 'aggregate', 'optional game backgrounds', 'warn')
-              return []
-            })
-        : Promise.resolve([])
+      covers:
+        rated ??
+        scraperManager
+          .getGameCovers(dataSource, { type: 'id', value: dataSourceId })
+          .catch((err) => {
+            logScraperError(err, 'aggregate', 'optional game covers', 'warn')
+            return []
+          }),
+      // Generic lists often contain story CGs. Automatic imports use publisher art only.
+      backgrounds:
+        !hdArtwork && !backgroundUrl
+          ? scraperManager
+              .getGameBackgrounds(dataSource, { type: 'id', value: dataSourceId })
+              .catch((err) => {
+                logScraperError(err, 'aggregate', 'optional game backgrounds', 'warn')
+                return []
+              })
+          : Promise.resolve([])
     }
 
     // Check if the data source supports fetching icons and logos

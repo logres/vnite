@@ -14,6 +14,7 @@ type Release = {
     dims: number[]
     type: string
     sexual: number
+    votecount: number
     violence: number
   }[]
 }
@@ -55,6 +56,7 @@ export function releaseArtwork(
     .filter(
       (i) =>
         i.type === 'pkgfront' &&
+        i.votecount > 0 &&
         i.sexual === 0 &&
         i.violence === 0 &&
         i.dims[1] >= 900 &&
@@ -74,14 +76,18 @@ export function releaseArtwork(
 export function steamArtwork(
   appId: string,
   manifest: Manifest,
-  language: string
+  language: string,
+  assets: Record<string, string> = {}
 ): Artwork<string[]> {
   if (!/^[1-9]\d{0,9}$/.test(appId)) return {}
   const files = (key: string, legacy: string[]): string[] => {
     const entry = manifest[key]
-    const paths = [entry?.image2x, entry?.image].map(
-      (set) => set?.[language] || set?.english || set?.japanese
-    )
+    const paths = [
+      assets[key + '_2x'],
+      ...[entry?.image2x, entry?.image].map(
+        (set) => set?.[language] || set?.english || set?.japanese
+      )
+    ]
     const safe = paths.filter(
       (p): p is string =>
         typeof p === 'string' && /^(?:[a-f0-9]{40}\/)?[\w-]+\.(?:jpg|png|webp)$/i.test(p)
@@ -95,7 +101,11 @@ export function steamArtwork(
   }
   return {
     cover: files('library_capsule', ['library_600x900_2x.jpg', 'library_600x900.jpg']),
-    background: files('library_hero', ['library_hero_2x.jpg', 'library_hero.jpg']),
+    // Store capsules are promotional compositions. A library hero may be a scene from the game.
+    background: [
+      ...files('main_capsule', ['capsule_616x353_2x.jpg']),
+      ...files('library_header', ['library_header_2x.jpg'])
+    ].slice(0, 3),
     logo: files('library_logo', ['logo_2x.png', 'logo.png'])
   }
 }
@@ -117,6 +127,27 @@ export function exactGridId(
 
 const maxBytes = 16 * 1024 * 1024
 const maxPixels = 25_000_000
+// Never use VNDB's screenshot gallery for an automatic import.
+export async function ratedVndbCover(id: string, fetchImage: FetchImage): Promise<string[]> {
+  if (!/^v?\d+$/.test(id)) return []
+  const response = await fetchImage('https://api.vndb.org/kana/vn', {
+    method: 'POST',
+    credentials: 'omit',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      filters: ['id', '=', 'v' + id.replace(/^v/, '')],
+      fields: 'image{url,sexual,violence,votecount}',
+      results: 1
+    })
+  })
+  const img = (await response.json()).results?.[0]?.image
+  return img?.votecount > 0 &&
+    img.sexual === 0 &&
+    img.violence === 0 &&
+    /^https:\/\/t\.vndb\.org\/cv\/\d+\/\d+\.jpg$/.test(img.url)
+    ? [img.url]
+    : []
+}
 async function readImage(response: Response): Promise<Buffer> {
   if (!response.ok || !response.body || Number(response.headers.get('content-length')) > maxBytes) {
     await response.body?.cancel()
@@ -162,7 +193,7 @@ async function scoreImage(kind: ArtworkKind, buffer: Buffer, source: Source): Pr
     kind === 'cover'
       ? ratio <= 0.9 && h >= 850
       : kind === 'background'
-        ? w >= 1600 && h >= 600
+        ? w >= 1200 && h >= 600
         : Math.max(w, h) >= 600
   const quality =
     kind === 'cover'
@@ -248,7 +279,7 @@ export async function resolveArtwork(
         body: JSON.stringify({
           filters: ['and', ['vn', '=', ['id', '=', vn]], ['official', '=', 1], ['patch', '!=', 1]],
           fields:
-            'vns.id,vns.title,vns.rtype,platforms,extlinks.url,images.url,images.dims,images.type,images.sexual,images.violence',
+            'vns.id,vns.title,vns.rtype,platforms,extlinks.url,images.url,images.dims,images.type,images.sexual,images.violence,images.votecount',
           results: 100
         })
       })
@@ -262,18 +293,30 @@ export async function resolveArtwork(
   }
   let steam: Artwork<string[]> = {}
   if (steamId && /^[1-9]\d{0,9}$/.test(steamId)) {
-    let manifest: Manifest = {}
-    try {
-      const response = await fetchImage('https://api.steamcmd.net/v1/info/' + steamId, {
-        signal,
-        credentials: 'omit'
-      })
-      const data = await response.json()
-      manifest = data.data?.[steamId]?.common?.library_assets_full ?? {}
-    } catch {
-      /* Older releases may only expose the fixed CDN filenames. */
+    const input = {
+      ids: [{ appid: Number(steamId) }],
+      context: { language: request.language, country_code: 'US' },
+      data_request: { include_assets: true }
     }
-    steam = steamArtwork(steamId, manifest, request.language)
+    const init: RequestInit = { signal, credentials: 'omit', redirect: 'error' }
+    const [assets, manifest] = await Promise.all([
+      fetchImage(
+        'https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=' +
+          encodeURIComponent(JSON.stringify(input)),
+        init
+      )
+        .then((r) => r.json())
+        .then((data) => {
+          const item = data.response?.store_items?.[0]
+          return item?.appid === Number(steamId) && item.success === 1 ? item.assets : {}
+        })
+        .catch(() => ({})),
+      fetchImage('https://api.steamcmd.net/v1/info/' + steamId, init)
+        .then((r) => r.json())
+        .then((data) => data.data?.[steamId!]?.common?.library_assets_full ?? {})
+        .catch(() => ({}))
+    ])
+    steam = steamArtwork(steamId, manifest, request.language, assets)
   }
   const wanted = kinds.filter((k) => k !== 'background' || !manualBackground)
   const result: Artwork<Buffer> = {}
@@ -294,7 +337,9 @@ export async function resolveArtwork(
     })
   )
 
-  const missing = wanted.filter((k) => !result[k])
+  // Community heroes and generic background lists can be gameplay or story CGs.
+  // Leave the slot empty when no publisher banner exists. Big Picture then uses the poster.
+  const missing = wanted.filter((k) => k !== 'background' && !result[k])
   if (!missing.length || signal.aborted) return result
   // Leave time for the configured provider when the optional grid service stalls.
   const gridSignal = AbortSignal.any([signal, AbortSignal.timeout(3500)])

@@ -453,7 +453,7 @@
       "defaultMediaDataSource": "Default Media Data Source",
       "defaultMediaDataSourceDescription": "Select the default search data source used on the \"Properties → Media\" page\nSome data sources do not support icon or logo searches. If the selected default source is unavailable, the system will automatically fall back to Google",
       "hdArtworkOnAdd": "Prefer HD artwork for new games",
-      "hdArtworkOnAddDescription": "Prefer official covers, backgrounds and transparent logos. Keep manually selected backgrounds.",
+      "hdArtworkOnAddDescription": "Prefer promotional banners, posters and transparent logos. Skip screenshots. Turn off to choose a background manually.",
       "fetchScoreOnAdd": "Fetch Scores When Adding Games",
       "fetchScoreOnAddDescription": "Try to fetch a score from the selected data source when adding a game and record its source.",
       "cacheDescriptionImages": "Cache Description Images",
