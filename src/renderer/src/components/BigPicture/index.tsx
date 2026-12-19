@@ -29,6 +29,7 @@ import {
 import type { BigPictureAction } from './input'
 import { useController } from './useController'
 import { Backdrop, GameArtwork } from './GameArtwork'
+import { ThemePreview } from './ThemePreview'
 import './style.css'
 
 type Handler = (action: Exclude<BigPictureAction, 'menu'>) => boolean
@@ -122,6 +123,13 @@ function BigPicture({
   const [poster, setPoster] = useState(
     () => localStorage.getItem('bigPicture.fullBleedView') === 'poster'
   )
+  const [hover, setHover] = useState('')
+  const [muted, setMuted] = useState(() => localStorage.getItem('bigPicture.muted') === '1')
+  const anyRunning = useRunningGames((s) => s.runningGames.length > 0)
+  function toggleMusic(): void {
+    localStorage.setItem('bigPicture.muted', muted ? '0' : '1')
+    setMuted(!muted)
+  }
   const [clean, setClean] = useState(false)
   const [pending, setPending] = useState(false)
   const launching = useRef(false)
@@ -160,16 +168,19 @@ function BigPicture({
     return !!meta[key].nsfw && privacy >= NSFWBlurLevel.BlurImage
   }
   function move(action: Move): void {
+    setHover('')
     setFocus((prev) => navigate(prev, shelves, action))
     panel.current?.focus({ preventScroll: true })
   }
   function choose(key: string): void {
+    setHover('')
     if (launching.current) return
     if (!library && key === id) void launch()
     else setFocus({ id: key })
     panel.current?.focus({ preventScroll: true })
   }
   function changePage(delta: number): void {
+    setHover('')
     const next = (page + delta + pages) % pages
     const target = Math.min(next * pageSize + (index % pageSize), shelf.ids.length - 1)
     setFocus({ ...focus, id: shelf.ids[target] })
@@ -216,7 +227,8 @@ function BigPicture({
   function handle(action: Exclude<BigPictureAction, 'menu'>): boolean {
     if (launching.current) return false
     panel.current?.focus({ preventScroll: true })
-    if (action === 'artwork') {
+    if (action === 'music') toggleMusic()
+    else if (action === 'artwork') {
       if (id && !library) {
         localStorage.setItem('bigPicture.fullBleedView', poster ? 'background' : 'poster')
         setPoster(!poster)
@@ -251,6 +263,11 @@ function BigPicture({
         className="bp-tile"
         aria-pressed={key === id}
         aria-label={name}
+        onPointerMove={(e) => {
+          if (e.pointerType === 'mouse' && (e.movementX || e.movementY) && hover !== key)
+            setHover(key)
+        }}
+        onPointerLeave={() => setHover((value) => (value === key ? '' : value))}
         onClick={() => choose(key)}
         disabled={pending}
       >
@@ -292,6 +309,7 @@ function BigPicture({
     )
   }
   const showPoster = poster && !library
+  const previewId = !clean && hover && visible.includes(hover) ? hover : id
   return (
     <div
       ref={panel}
@@ -321,7 +339,48 @@ function BigPicture({
       {id && !hideArt(id) && <Backdrop id={id} poster={showPoster} grid={library && !compact} />}
       <div className="bp-shade" />
       <div className="bp-chrome" inert={clean}>
-        {library ? (
+        <header className="bp-top">
+          {previewId && !hideArt(previewId) && (
+            <ThemePreview
+              key={previewId}
+              id={previewId}
+              muted={muted}
+              toggle={toggleMusic}
+              suspended={pending || anyRunning}
+              grid={library}
+            />
+          )}
+          {!library && (
+            <>
+              <button
+                type="button"
+                className="bp-exit"
+                aria-label={t('bigPicture.close')}
+                title={t('bigPicture.close') + ' (F11)'}
+                onClick={close}
+              >
+                <span className="icon-[mdi--fullscreen-exit]" />
+              </button>
+              {id && (
+                <button
+                  type="button"
+                  className="bp-open"
+                  aria-label={t('bigPicture.library')}
+                  title={t('bigPicture.library') + ' (↑ / Y)'}
+                  onClick={() => move('library')}
+                  disabled={pending}
+                >
+                  <span className="bp-key">
+                    {connected ? 'Y' : <span className="icon-[mdi--arrow-up]" />}
+                  </span>
+                  <span className="icon-[mdi--view-grid-outline]" />
+                </button>
+              )}
+              <Clock />
+            </>
+          )}
+        </header>
+        {library && (
           <button
             type="button"
             className="bp-back"
@@ -330,34 +389,6 @@ function BigPicture({
           >
             <span className="icon-[mdi--arrow-left]" />
           </button>
-        ) : (
-          <header className="bp-top">
-            <button
-              type="button"
-              className="bp-exit"
-              aria-label={t('bigPicture.close')}
-              title={t('bigPicture.close') + ' (F11)'}
-              onClick={close}
-            >
-              <span className="icon-[mdi--fullscreen-exit]" />
-            </button>
-            {id && (
-              <button
-                type="button"
-                className="bp-open"
-                aria-label={t('bigPicture.library')}
-                title={t('bigPicture.library') + ' (↑ / Y)'}
-                onClick={() => move('library')}
-                disabled={pending}
-              >
-                <span className="bp-key">
-                  {connected ? 'Y' : <span className="icon-[mdi--arrow-up]" />}
-                </span>
-                <span className="icon-[mdi--view-grid-outline]" />
-              </button>
-            )}
-            <Clock />
-          </header>
         )}
         {id ? (
           <section className="bp-info">

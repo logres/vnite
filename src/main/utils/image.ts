@@ -250,7 +250,8 @@ export async function saveClipboardImage(): Promise<string> {
 export async function upscaleImage(
   input: Buffer | string,
   exePath: string,
-  options: GameImageUpscaleOptions = {}
+  options: GameImageUpscaleOptions = {},
+  execution: { inputPixelLimit?: number; timeoutMs?: number; tileSize?: number; jobs?: string } = {}
 ): Promise<Buffer> {
   const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
   const inputPath = getAppTempPath(`upscale_input_${suffix}.png`)
@@ -273,10 +274,16 @@ export async function upscaleImage(
 
     // Convert to PNG for maximum compatibility with ncnn-vulkan tools
     sharp.cache(false)
-    const pngBuffer = await sharp(imageBuffer, { limitInputPixels: false }).png().toBuffer()
+    const pngBuffer = await sharp(imageBuffer, {
+      limitInputPixels: execution.inputPixelLimit ?? false
+    })
+      .png()
+      .toBuffer()
     await fse.writeFile(inputPath, pngBuffer)
 
     const args = buildUpscalerArgs(exePath, inputPath, outputPath, options)
+    if (execution.tileSize !== undefined) args.push('-t', String(execution.tileSize))
+    if (execution.jobs) args.push('-j', execution.jobs)
 
     // Serialize external upscaler processes to avoid stacking multiple GPU-heavy jobs.
     await upscalerProcessMutex.runExclusive(async () => {
@@ -286,13 +293,12 @@ export async function upscaleImage(
           stdio: 'ignore'
         })
 
-        const timeout: ReturnType<typeof setTimeout> = setTimeout(
-          () => {
-            child.kill()
-            reject(new Error('Upscaler process timed out after 5 minutes.'))
-          },
-          5 * 60 * 1000
-        )
+        const timeoutMs = execution.timeoutMs ?? 5 * 60 * 1000
+        let timedOut = false
+        const timeout = setTimeout(() => {
+          timedOut = true
+          child.kill()
+        }, timeoutMs)
 
         child.on('error', (error) => {
           clearTimeout(timeout)
@@ -301,6 +307,10 @@ export async function upscaleImage(
 
         child.on('close', (code) => {
           clearTimeout(timeout)
+          if (timedOut) {
+            reject(new Error(`Upscaler process timed out after ${timeoutMs / 1000} seconds.`))
+            return
+          }
           if (code === 0) {
             resolve()
             return

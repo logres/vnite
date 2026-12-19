@@ -14,6 +14,7 @@ import { useGameDetailStore } from '../../../store'
 import { openLargeGameMediaImage } from '../../../utils'
 import { CropDialog } from './CropDialog'
 import { SearchMediaDialog } from './SearchMediaDialog'
+import { ThemeSong } from './ThemeSong'
 import { UrlDialog } from './UrlDialog'
 
 import { getUpscalerBackendByPath } from '@appTypes/utils'
@@ -412,6 +413,7 @@ export function Media({ gameId }: { gameId: string }): React.JSX.Element {
       <MediaCard type="background" previewHeightVh={40} />
       <MediaCard type="icon" previewHeightVh={20} />
       <MediaCard type="logo" previewHeightVh={20} />
+      <ThemeSong key={gameId} gameId={gameId} />
       <MediaCard type="wideCover" previewHeightVh={40} spanTwoColumns />
 
       {cropDialogState.isOpen && (

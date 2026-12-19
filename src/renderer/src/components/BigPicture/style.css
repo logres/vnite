@@ -2,6 +2,7 @@
   --u: min(1vw, 1.78vh);
   --edge: max(5.05vw, (100vw - 198vh)/2);
   --base: #081323;
+  --bp-background: radial-gradient(ellipse at 80% 26%, #314d69, transparent 65%), var(--base);
   position: fixed;
   inset: 0;
   z-index: 1001;
@@ -12,7 +13,7 @@
   outline: none;
   color: white;
   text-shadow: 0 0.14em 0.7em #06101e85;
-  background: radial-gradient(ellipse at 80% 26%, #314d69, transparent 65%), var(--base);
+  background: var(--bp-background);
   -webkit-app-region: no-drag;
 }
 .bp button {
@@ -39,6 +40,7 @@
   filter: brightness(1.16);
 }
 .bp-art,
+.bp-art-layer,
 .bp-shade,
 .bp-chrome,
 .bp-art .bp-artwork,
@@ -56,14 +58,27 @@
 .bp-artwork[data-ready='false'] {
   visibility: hidden;
 }
-.bp-art .bp-artwork[data-ready='true'] {
-  animation: bp-enter 0.21s ease-out;
+.bp-art {
+  isolation: isolate;
+}
+.bp-art-layer {
+  background: var(--bp-background);
+}
+.bp-art-layer[data-state='pending'] {
+  visibility: hidden;
+}
+.bp-art-layer[data-state='entering'] {
+  animation: bp-enter var(--bp-fade-duration, 300ms) cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  will-change: opacity;
+}
+.bp-artwork img.bp-image {
+  object-fit: cover;
 }
 .bp-art img.bp-image {
   object-position: var(--bp-position, 50% 38%) !important;
-  transition: object-position 0.25s ease-out;
 }
-.bp[data-poster='true'] .bp-art img.bp-image {
+.bp-art .bp-artwork[data-mode='poster'] img.bp-image {
+  object-fit: contain;
   object-position: center !important;
 }
 .bp-shade {
@@ -199,6 +214,7 @@
   box-shadow: 0 0.3em 1.4em #040c2044;
   outline-offset: calc(0.2 * var(--u));
   background: #0d2038;
+  transition: opacity 0.16s ease-out, transform 0.19s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .bp-tile img.bp-image {
   object-position: 50% 28% !important;
@@ -219,6 +235,7 @@
 .bp-shelf .bp-tile[aria-pressed='true'] {
   width: calc(9.05 * var(--u));
   margin-right: calc(0.4 * var(--u));
+  animation: bp-tile-focus 0.21s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .bp-tile:not([aria-pressed='true']) {
   opacity: 0.81;
@@ -345,7 +362,18 @@
 }
 @keyframes bp-enter {
   from {
-    opacity: 0.52;
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes bp-tile-focus {
+  from {
+    transform: scale(0.94);
+  }
+  to {
+    transform: scale(1);
   }
 }
 @media (max-aspect-ratio: 6/5) {
@@ -395,7 +423,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .bp *,
-  .bp .bp-artwork[data-ready='true'],
+  .bp-art-layer[data-state='entering'],
+  .bp .bp-tile,
+  .bp-shelf .bp-tile[aria-pressed='true'],
   .bp-art img.bp-image {
     animation: none;
     transition: none;

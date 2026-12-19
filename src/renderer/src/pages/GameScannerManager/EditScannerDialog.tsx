@@ -246,7 +246,8 @@ export const EditScannerDialog: React.FC<EditScannerDialogProps> = ({
           ></Switch>
           {/* Upscale Scale */}
           <UpscaleSelectRow
-            value={formState.upscaleScale || 0}
+            scales={[-1, 0, 2, 3, 4]}
+            value={formState.upscaleScale}
             onValueChange={(value) => updateFormState({ upscaleScale: value })}
             triggerClassName={cn('w-full text-sm')}
           />

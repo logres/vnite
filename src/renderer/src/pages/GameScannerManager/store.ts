@@ -95,7 +95,7 @@ export const useGameScannerStore = create<GameScannerStore>((set, get) => ({
     hierarchyLevel: 0,
     targetCollection: 'none',
     normalizeFolderName: false,
-    upscaleScale: 0
+    upscaleScale: -1
   },
   globalSettings: {
     interval: 0,
@@ -237,7 +237,7 @@ export const useGameScannerStore = create<GameScannerStore>((set, get) => ({
           hierarchyLevel: Math.max(0, Math.floor(inferredLevel)),
           targetCollection: scanner.targetCollection || 'none',
           normalizeFolderName: scanner.normalizeFolderName || false,
-          upscaleScale: scanner.upscaleScale || 0
+          upscaleScale: scanner.upscaleScale ?? -1
         }
       })
     } else {
@@ -249,7 +249,7 @@ export const useGameScannerStore = create<GameScannerStore>((set, get) => ({
           hierarchyLevel: 0,
           targetCollection: 'none',
           normalizeFolderName: false,
-          upscaleScale: 0
+          upscaleScale: -1
         }
       })
     }

@@ -7,6 +7,7 @@
     "delete": "Delete"
   },
   "upscale": {
+    "auto": "Use scraper settings",
     "label": "Upscale background image",
     "noUpscale": "No upscale",
     "scaleLabel": "Scale",

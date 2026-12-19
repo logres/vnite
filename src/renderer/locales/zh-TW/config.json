@@ -454,6 +454,8 @@
       "defaultMediaDataSourceDescription": "選擇「屬性 → 媒體」頁面使用的預設搜尋資料來源\n部分資料來源不支援圖示或徽標搜尋；當所選預設資料來源不可用時，將自動回退至「Google」",
       "hdArtworkOnAdd": "新增遊戲時自動挑選高畫質圖片",
       "hdArtworkOnAddDescription": "優先官方宣傳圖、海報和透明 Logo，略過遊戲截圖選擇。關閉後可手動選擇背景。",
+      "uhdArtworkOnAdd": "自動將海報和背景升頻至 4K",
+      "uhdArtworkOnAddDescription": "自動選圖後，使用進階設定中的 Real-ESRGAN 放大低解析度圖片。失敗時保留原圖。",
       "fetchScoreOnAdd": "新增遊戲時取得評分",
       "fetchScoreOnAddDescription": "新增遊戲時，嘗試從所選資料來源取得評分並記錄來源。",
       "cacheDescriptionImages": "快取簡介圖片到本機",

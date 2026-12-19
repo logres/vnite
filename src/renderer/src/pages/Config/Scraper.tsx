@@ -95,6 +95,16 @@ export function Scraper(): React.JSX.Element {
             <div className={cn('space-y-4')}>
               <ConfigItem
                 hookType="config"
+                path="game.scraper.common.uhdArtworkOnAdd"
+                title={t('scraper.common.uhdArtworkOnAdd')}
+                controlType="switch"
+                description={t('scraper.common.uhdArtworkOnAddDescription')}
+              />
+            </div>
+
+            <div className={cn('space-y-4')}>
+              <ConfigItem
+                hookType="config"
                 path="game.scraper.common.fetchScoreOnAdd"
                 title={t('scraper.common.fetchScoreOnAdd')}
                 controlType="switch"

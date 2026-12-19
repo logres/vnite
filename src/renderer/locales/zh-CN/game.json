@@ -1,5 +1,11 @@
 {
   "bigPicture": {
+    "song": "主题曲",
+    "artist": "演唱 / 作曲",
+    "audio": "本机音频或 HTTPS 试听地址",
+    "mute": "静音主题曲",
+    "unmute": "开启主题曲",
+    "invalid": "请选择本机音频或输入有效的 HTTPS 试听地址",
     "open": "大屏模式",
     "close": "退出大屏",
     "all": "全部游戏",

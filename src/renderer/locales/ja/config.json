@@ -454,6 +454,8 @@
       "defaultMediaDataSourceDescription": "「プロパティ → メディア」ページで使用するデフォルトの検索データソースを選択\n一部のデータソースはアイコンまたはロゴ検索に対応していません。選択したデフォルトデータソースが利用できない場合は、自動的に「Google」にフォールバックします",
       "hdArtworkOnAdd": "ゲーム追加時に高画質な画像を自動選択",
       "hdArtworkOnAddDescription": "公式のメインビジュアル、ポスター、透過ロゴを優先します。背景を手動で選ぶ場合はオフにしてください。",
+      "uhdArtworkOnAdd": "ポスターと背景を自動で4Kに拡大",
+      "uhdArtworkOnAddDescription": "画像の自動選択後、詳細設定の Real-ESRGAN で低解像度の画像を拡大します。失敗した場合は元の画像を保存します。",
       "fetchScoreOnAdd": "ゲーム追加時に評価を取得",
       "fetchScoreOnAddDescription": "ゲーム追加時に選択したデータソースから評価を取得し、評価元を記録します。",
       "cacheDescriptionImages": "説明文の画像をキャッシュ",

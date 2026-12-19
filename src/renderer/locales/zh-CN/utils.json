@@ -7,6 +7,7 @@
     "delete": "删除"
   },
   "upscale": {
+    "auto": "跟随刮削设置",
     "label": "超分辨率放大背景图",
     "noUpscale": "不放大",
     "scaleLabel": "倍率",

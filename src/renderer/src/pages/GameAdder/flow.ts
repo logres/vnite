@@ -16,7 +16,11 @@ function addGameInBackground(draft: GameAdderDraft): void {
           dirPath: draft.dirPath,
           gamePath: draft.gamePath,
           backgroundUrl: draft.backgroundUrl,
-          upscaleEnabled: draft.enableUpscale
+          upscaleEnabled:
+            draft.backgroundUrl ||
+            useConfigStore.getState().getConfigValue('game.scraper.common.hdArtworkOnAdd') === false
+              ? draft.enableUpscale
+              : undefined
         })
   // The submitted request and its notification outlive the dialog session.
   toast.promise(request, {

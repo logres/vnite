@@ -454,6 +454,8 @@
       "defaultMediaDataSourceDescription": "选择“属性 → 媒体”页面使用的默认搜索数据源\n部分数据源不支持图标或徽标搜索；当所选默认数据源不可用时，将自动回退至「Google」",
       "hdArtworkOnAdd": "新增游戏时自动选高清图",
       "hdArtworkOnAddDescription": "优先官方宣传图、海报和透明 Logo，跳过游戏截图选择。关闭后可手动挑选背景。",
+      "uhdArtworkOnAdd": "自动将海报和背景超分到 4K",
+      "uhdArtworkOnAddDescription": "自动选图后，用高级设置中的 Real-ESRGAN 放大低分辨率图片。失败时保留原图。",
       "fetchScoreOnAdd": "添加游戏时获取评分",
       "fetchScoreOnAddDescription": "添加游戏时，尝试从所选数据源获取评分并记录来源。",
       "cacheDescriptionImages": "缓存简介内图片到本地",

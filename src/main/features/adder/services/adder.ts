@@ -1,9 +1,14 @@
 import { BatchGameInfo, DEFAULT_GAME_LOCAL_VALUES, DEFAULT_GAME_VALUES } from '@appTypes/models'
-import { GameMetadata, type GameImageUpscaleOptions } from '@appTypes/utils'
+import {
+  GameMetadata,
+  getUpscalerBackendByPath,
+  type GameImageUpscaleOptions
+} from '@appTypes/utils'
 import { generateUUID } from '@appUtils'
 import i18next from 'i18next'
 import log from 'electron-log/main'
 import path from 'path'
+import { findLocalTheme } from './localTheme'
 import { ConfigDBManager, GameDBManager } from '~/core/database'
 import { eventBus } from '~/core/events'
 import {
@@ -12,6 +17,11 @@ import {
   saveGameIconByFile,
   tryUpscaleGameImage
 } from '~/features/game'
+import {
+  shouldUseUhdArtwork,
+  tryUpscaleUhdArtwork,
+  UHD_INPUT_PIXEL_LIMIT
+} from '~/features/game/services/uhdArtwork'
 import { launcherPreset } from '~/features/launcher'
 import { scraperManager, type GameMetadataAggregationResult } from '~/features/scraper'
 import { ScraperError, logScraperError } from '~/features/scraper/errors'
@@ -19,7 +29,7 @@ import { ratedVndbCover, resolveArtwork } from '~/features/scraper/services/hdAr
 import { getMatchedGridArtwork } from '~/features/scraper/providers/steamgriddb/common'
 import { createScraperFetch } from '~/features/scraper/request'
 import { cacheDescriptionImages } from '~/features/scraper/services/descriptionImageCache'
-import { getGameFolders, inferRootPath, selectPathDialog } from '~/utils'
+import { getGameFolders, inferRootPath, selectPathDialog, upscaleImage } from '~/utils'
 
 type SupplementalMetadataField =
   | 'description'
@@ -212,6 +222,8 @@ export async function addGameToDB({
     gameLocalDoc.utils.markPath = dirPath ?? ''
     gameLocalDoc.utils.rootPath = inferRootPath(gameLocalDoc.utils.markPath, scanRoot)
     gameLocalDoc.path.gamePath = gamePath ?? ''
+    const theme = await findLocalTheme(dirPath, gamePath)
+    if (theme) gameLocalDoc.path.themeAudio = theme
 
     // Calculate storage size if enabled
     const autoCalculateSize = await isAutoCalculateStorageSizeEnabled()
@@ -347,6 +359,64 @@ export async function addGameToDB({
       gameDoc.record.scoreSource = score.source
     }
 
+    // Keep local provider paths, but never retry rejected remote files outside HD validation.
+    const fallback = (url?: string): string | undefined =>
+      artwork && url && /^https?:\/\//i.test(url) ? undefined : url
+    const coverSource = artwork?.cover ?? fallback(covers[0])
+    const background = artwork?.background ?? fallback(backgrounds[0])
+    const logo = artwork?.logo ?? fallback(logos?.[0])
+
+    const automaticUhd = shouldUseUhdArtwork({
+      hdEnabled: hdArtwork,
+      uhdEnabled: await ConfigDBManager.getConfigValue('game.scraper.common.uhdArtworkOnAdd').catch(
+        (error) => {
+          log.warn('[Adder] Failed to read UHD artwork setting:', error)
+          return false
+        }
+      ),
+      upscaleEnabled,
+      optionsOverride: upscaleOptionsOverride
+    })
+    const upscalerPath = automaticUhd
+      ? await ConfigDBManager.getConfigLocalValue('game.linkage.upscaler.path').catch((error) => {
+          log.warn('[Adder] Failed to read upscaler path:', error)
+          return undefined
+        })
+      : undefined
+    const useUhd = upscalerPath && getUpscalerBackendByPath(upscalerPath) === 'realesrgan'
+
+    const prepareArtwork = async (
+      source: Buffer | string | undefined,
+      kind: 'cover' | 'background'
+    ): Promise<Buffer | string | undefined> => {
+      if (!source) return undefined
+      if (useUhd && Buffer.isBuffer(source)) {
+        return tryUpscaleUhdArtwork(
+          source,
+          kind,
+          (input, options) =>
+            upscaleImage(input, upscalerPath, options, {
+              inputPixelLimit: UHD_INPUT_PIXEL_LIMIT,
+              timeoutMs: 140_000,
+              tileSize: 256,
+              jobs: '1:1:1'
+            }),
+          (error) => log.warn(`[Adder] UHD ${kind} failed, using original:`, error)
+        )
+      }
+      if (kind === 'background')
+        return tryUpscaleGameImage(source, upscaleEnabled, upscaleOptionsOverride)
+      return source
+    }
+
+    // Finish GPU work before creating the visible game, so it cannot overwrite a later edit.
+    const [cover, backgroundImage] = await Promise.all([
+      prepareArtwork(coverSource, 'cover'),
+      backgroundUrl
+        ? tryUpscaleGameImage(backgroundUrl, upscaleEnabled, upscaleOptionsOverride)
+        : prepareArtwork(background, 'background')
+    ])
+
     // Prepare all database write operations
     const dbPromises: Promise<unknown>[] = [
       GameDBManager.setGame(dbId, gameDoc),
@@ -356,13 +426,6 @@ export async function addGameToDB({
         : Promise.resolve()
     ]
 
-    // Prepare all image saving operations
-    // Keep local provider paths, but never retry rejected remote files outside HD validation.
-    const fallback = (url?: string): string | undefined =>
-      artwork && url && /^https?:\/\//i.test(url) ? undefined : url
-    const cover = artwork?.cover ?? fallback(covers[0])
-    const background = artwork?.background ?? fallback(backgrounds[0])
-    const logo = artwork?.logo ?? fallback(logos?.[0])
     if (cover) {
       dbPromises.push(
         GameDBManager.setGameImage(dbId, 'cover', cover).catch((err) => {
@@ -371,23 +434,7 @@ export async function addGameToDB({
       )
     }
 
-    if (backgroundUrl) {
-      const backgroundImage = await tryUpscaleGameImage(
-        backgroundUrl,
-        upscaleEnabled,
-        upscaleOptionsOverride
-      )
-      dbPromises.push(
-        GameDBManager.setGameImage(dbId, 'background', backgroundImage).catch((err) => {
-          log.warn(`[Adder] Failed to save game background from URL: ${err.message}`)
-        })
-      )
-    } else if (background) {
-      const backgroundImage = await tryUpscaleGameImage(
-        background,
-        upscaleEnabled,
-        upscaleOptionsOverride
-      )
+    if (backgroundImage) {
       dbPromises.push(
         GameDBManager.setGameImage(dbId, 'background', backgroundImage).catch((err) => {
           log.warn(`[Adder] Failed to save game background: ${err.message}`)
@@ -466,6 +513,8 @@ export async function addGameToDBWithoutMetadata(
     // Set the game local document properties
     gameLocalDoc._id = dbId
     gameLocalDoc.path.gamePath = gamePath ?? ''
+    const theme = await findLocalTheme(dirPath, gamePath)
+    if (theme) gameLocalDoc.path.themeAudio = theme
     gameLocalDoc.utils.markPath = dirPath ?? ''
     gameLocalDoc.utils.rootPath = inferRootPath(gameLocalDoc.utils.markPath)
 

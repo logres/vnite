@@ -9,6 +9,31 @@ const keybd_event = user32.func(
   'void keybd_event(uint8 bVk, uint8 bScan, uint32 dwFlags, size_t dwExtraInfo)'
 )
 
+const foregroundWindow = user32.func('size_t GetForegroundWindow()')
+const windowOwner = user32.func('uint32 GetWindowThreadProcessId(size_t hwnd, _Out_ uint32 *pid)')
+const getClientRect = user32.func('int GetClientRect(size_t hwnd, void *rect)')
+const isWindowVisible = user32.func('int IsWindowVisible(size_t hwnd)')
+const isIconic = user32.func('int IsIconic(size_t hwnd)')
+const isHung = user32.func('int IsHungAppWindow(size_t hwnd)')
+
+export function foregroundGameCandidate(): { hwnd: number; pid: number } {
+  const hwnd = Number(foregroundWindow())
+  const pid = [0]
+  const rect = Buffer.alloc(16)
+  if (
+    !hwnd ||
+    !isWindowVisible(hwnd) ||
+    isIconic(hwnd) ||
+    isHung(hwnd) ||
+    !getClientRect(hwnd, rect) ||
+    rect.readInt32LE(8) < 480 ||
+    rect.readInt32LE(12) < 320 ||
+    !windowOwner(hwnd, pid)
+  )
+    return { hwnd: 0, pid: 0 }
+  return { hwnd, pid: pid[0] }
+}
+
 // Virtual keycode constants
 const VK_CODES = {
   // modifier key

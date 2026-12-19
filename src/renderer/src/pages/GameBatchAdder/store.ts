@@ -7,7 +7,7 @@ interface GameBatchAdderState {
   isOpen: boolean
   isLoading: boolean
   games: BatchGameInfo[]
-  enableUpscale: boolean
+  enableUpscale?: boolean
   actions: {
     setIsOpen: (isOpen: boolean) => void
     setIsLoading: (isLoading: boolean) => void
@@ -22,9 +22,9 @@ export const useGameBatchAdderStore = create<GameBatchAdderState>((set) => ({
   isOpen: false,
   isLoading: false,
   games: [],
-  enableUpscale: false,
+  enableUpscale: undefined,
   actions: {
-    setIsOpen: (isOpen): void => set({ isOpen }),
+    setIsOpen: (isOpen): void => set(isOpen ? { isOpen, enableUpscale: undefined } : { isOpen }),
     setIsLoading: (isLoading): void => set({ isLoading }),
     setGames: (games): void => set({ games }),
     setEnableUpscale: (enableUpscale): void => set({ enableUpscale }),

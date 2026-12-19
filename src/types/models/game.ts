@@ -54,6 +54,7 @@ export interface gameDoc {
     vndbId: string
     igdbId: string
     ymgalId: string
+    themeSong?: { title: string; artist: string; source?: string }
     extra: {
       key: string
       value: string[]
@@ -143,6 +144,7 @@ export interface gameLocalDoc {
     gamePath: string
     savePaths: string[]
     screenshotPath?: string
+    themeAudio?: string
   }
   launcher: {
     mode: 'file' | 'url' | 'script'

@@ -24,17 +24,20 @@ export function cropPosition(detail: number[], fraction: number, target: number)
   return Math.round((100 * position) / travel)
 }
 
-export function sampleArtwork(img: HTMLImageElement, grid: boolean): string | null {
+type Detail = { columns: number[]; rows: number[] }
+const detailCache = new WeakMap<HTMLImageElement, Detail | null>()
+
+function measureDetail(img: HTMLImageElement): Detail | null {
   const canvas = document.createElement('canvas')
   const width = (canvas.width = 48)
   const height = (canvas.height = 30)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx || !img.naturalWidth || !img.naturalHeight) return null
-  ctx.drawImage(img, 0, 0, width, height)
   const columns = Array<number>(width).fill(0)
   const rows = Array<number>(height).fill(0)
   let pixels: Uint8ClampedArray
   try {
+    ctx.drawImage(img, 0, 0, width, height)
     pixels = ctx.getImageData(0, 0, width, height).data
   } catch {
     return null // Some attachment providers disallow canvas readback.
@@ -54,8 +57,18 @@ export function sampleArtwork(img: HTMLImageElement, grid: boolean): string | nu
       rows[y] += texture * (1 - y / height)
     }
   }
+  return { columns, rows }
+}
+
+export function sampleArtwork(img: HTMLImageElement, grid: boolean): string | null {
+  // A background keeps the same decoded element until its crossfade ends.
+  // Resize and grid-mode changes only need to recalculate the crop geometry.
+  if (!img.naturalWidth || !img.naturalHeight) return null
+  if (!detailCache.has(img)) detailCache.set(img, measureDetail(img))
+  const detail = detailCache.get(img)
+  if (!detail) return null
   const aspect = img.naturalWidth / img.naturalHeight / (innerWidth / innerHeight)
-  const x = cropPosition(columns, 1 / aspect, grid ? 0.28 : 0.55)
-  const y = cropPosition(rows, aspect, 0.4)
+  const x = cropPosition(detail.columns, 1 / aspect, grid ? 0.28 : 0.55)
+  const y = cropPosition(detail.rows, aspect, 0.4)
   return x + '% ' + y + '%'
 }

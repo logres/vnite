@@ -15,6 +15,8 @@ const keys: Record<string, BigPictureAction> = {
   E: 'next',
   y: 'library',
   Y: 'library',
+  m: 'music',
+  M: 'music',
   x: 'artwork',
   X: 'artwork',
   PageUp: 'previous',

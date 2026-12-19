@@ -1,5 +1,11 @@
 {
   "bigPicture": {
+    "song": "Theme song",
+    "artist": "Artist",
+    "audio": "Local audio or HTTPS preview URL",
+    "mute": "Mute themes",
+    "unmute": "Enable themes",
+    "invalid": "Choose local audio or enter a valid HTTPS preview URL",
     "open": "Big Picture",
     "close": "Exit",
     "all": "All games",

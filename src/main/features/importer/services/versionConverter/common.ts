@@ -597,6 +597,7 @@ async function convertConfig(basePath: string): Promise<void> {
           defaultDataSource: mapDataSourceName(v2Config.scraper.defaultDataSource),
           defaultMediaDataSource: 'google',
           hdArtworkOnAdd: true,
+          uhdArtworkOnAdd: true,
           fetchScoreOnAdd: false,
           cacheDescriptionImages: false
         },

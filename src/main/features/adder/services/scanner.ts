@@ -491,13 +491,13 @@ export class GameScanner extends EventEmitter {
             }
           }
 
-          const upscaleScale = scannerList[scannerId]?.upscaleScale ?? 0
+          const upscaleScale = scannerList[scannerId]?.upscaleScale ?? -1
 
           const dbId = await addGameToDB({
             dataSource,
             dataSourceId: match.id,
             dirPath: folder.dirPath,
-            upscaleEnabled: upscaleScale > 0,
+            upscaleEnabled: upscaleScale < 0 ? undefined : upscaleScale > 0,
             upscaleOptionsOverride: upscaleScale > 0 ? { scale: upscaleScale } : undefined,
             targetCollection,
             scanRoot: this.currentScannerConfig?.path
@@ -669,14 +669,14 @@ export class GameScanner extends EventEmitter {
         }
       }
 
-      const upscaleScale = scannerList[foundScannerId]?.upscaleScale ?? 0
+      const upscaleScale = scannerList[foundScannerId]?.upscaleScale ?? -1
 
       // Add game with provided game ID
       const dbId = await addGameToDB({
         dataSource,
         dataSourceId: gameId,
         dirPath: folderPath,
-        upscaleEnabled: upscaleScale > 0,
+        upscaleEnabled: upscaleScale < 0 ? undefined : upscaleScale > 0,
         upscaleOptionsOverride: upscaleScale > 0 ? { scale: upscaleScale } : undefined,
         targetCollection,
         scanRoot: scannerList[foundScannerId]?.path

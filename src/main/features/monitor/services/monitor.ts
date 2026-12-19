@@ -17,6 +17,8 @@ import { ActiveGameInfo, backupGameSave } from '~/features/game'
 import { updateRecentGamesInTray } from '~/features/system'
 import { restoreBigPictureWindowAfterGameExit } from '~/features/system/services/bigPictureWindow'
 import { simulateHotkey } from '~/utils'
+import { foregroundGameCandidate } from '~/utils/robot'
+import { readMagpieProfiles, usesAutoScale, stableForeground } from './magpieProfiles'
 import {
   refreshCollector,
   setEnhancedMonitoring,
@@ -334,8 +336,9 @@ async function refreshTimerStatus(): Promise<void> {
 }
 
 async function checkIfProcessRunning(processName: string): Promise<boolean> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const cmd = spawn('tasklist', ['/FI', `IMAGENAME eq ${processName}`])
+    cmd.once('error', reject)
     let output = ''
 
     cmd.stdout.on('data', (data) => {
@@ -348,25 +351,16 @@ async function checkIfProcessRunning(processName: string): Promise<boolean> {
   })
 }
 
-async function startMagpie(): Promise<void> {
-  try {
-    const magpiePath = await ConfigDBManager.getConfigLocalValue('game.linkage.magpie.path')
-    if (magpiePath) {
-      const isRunning = await checkIfProcessRunning('Magpie.exe')
-      if (isRunning) {
-        console.log('Magpie is already running.')
-        return
-      }
-      const magpie = spawn('start', ['""', `"${magpiePath}" -t`], {
-        shell: true,
-        detached: true,
-        stdio: 'ignore'
-      })
-      magpie.unref()
-    }
-  } catch (error) {
-    console.error('Failed to start Magpie:', error)
-  }
+async function startMagpie(executable: string): Promise<void> {
+  if (await checkIfProcessRunning('Magpie.exe')) return
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(executable, ['-t'], { windowsHide: true, detached: true, stdio: 'ignore' })
+    child.once('error', reject)
+    child.once('spawn', () => {
+      child.unref()
+      resolve()
+    })
+  })
 }
 
 interface MonitoredProcess {
@@ -377,6 +371,7 @@ interface MonitoredProcess {
 
 class GameSession {
   private monitoredProcesses: MonitoredProcess[] = []
+  private magpieRequested = false
   private startTime?: string
   private endTime?: string
   private foregroundChanges: { time: string; eventType: TimerStatus }[] = []
@@ -440,28 +435,42 @@ class GameSession {
       })
       // Register before asynchronous linkage so a manual stop can still find this process.
       this.monitoredProcesses.push(monitoredProcess)
-      try {
-        // Check if Magpie scaling is enabled
-        const useMagpie = await GameDBManager.getGameLocalValue(this.gameId, 'launcher.useMagpie')
-        const magpiePath = await ConfigDBManager.getConfigLocalValue('game.linkage.magpie.path')
-        if (this.stopping) return
-
-        if (useMagpie && magpiePath) {
-          await startMagpie()
-          // Wait a while for the game window to fully load
-          await new Promise((resolve) => setTimeout(resolve, 1000))
-          // Simulate pressing the Magpie shortcut
-          const magpieHotkey = await ConfigDBManager.getConfigLocalValue(
-            'game.linkage.magpie.hotkey'
-          )
-          if (this.stopping) return
-          simulateHotkey(magpieHotkey)
-        }
-      } catch (error) {
-        // Optional linkage failure must not undo process registration or interrupt game timing.
-        log.error(`[Monitor] Magpie linkage failed for game ${this.gameId}`, error)
+      if (!this.magpieRequested) {
+        this.magpieRequested = true
+        void this.linkMagpie(fullpath).catch((error) =>
+          log.warn('[Monitor] Magpie linkage skipped', error)
+        )
       }
     })
+  }
+
+  private async linkMagpie(fullpath: string): Promise<void> {
+    const launcher = await GameDBManager.getGameLocalValue(this.gameId, 'launcher')
+    if (!launcher?.useMagpie || this.stopping) return
+    const settings = await ConfigDBManager.getConfigLocalValue('game.linkage.magpie')
+    if (!settings?.path || this.stopping) return
+    await startMagpie(settings.path)
+    const profiles = await readMagpieProfiles(settings.path)
+    const folder = launcher[`${launcher.mode}Config`]?.monitorMode === 'folder'
+    if (usesAutoScale(profiles, fullpath, folder)) {
+      log.info('[Monitor] Magpie auto-scale profile owns this session')
+      return
+    }
+
+    // Without a profile, only toggle once for a stable foreground game window.
+    // Do not hold the monitor mutex or delay process exit and return to Big Picture.
+    const ready = stableForeground((pid) =>
+      this.monitoredProcesses.some((p) => p.isRunning && p.pid === pid)
+    )
+    for (let attempt = 0; attempt < 80; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      if (!monitorStarted || this.stopping || sessions.get(this.gameId) !== this) return
+      const { hwnd, pid } = foregroundGameCandidate()
+      if (ready(hwnd, pid, Date.now())) {
+        simulateHotkey(settings.hotkey)
+        return
+      }
+    }
   }
 
   // This function may be invoked multiple times in a single GameSession object if the

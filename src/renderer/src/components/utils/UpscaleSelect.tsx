@@ -63,7 +63,11 @@ const UpscaleSelectBase = ({
       </SelectTrigger>
       <SelectContent>
         {scales.map((scale) =>
-          scale === 0 ? (
+          scale === -1 ? (
+            <SelectItem key="-1" value="-1">
+              {t('upscale.auto')}
+            </SelectItem>
+          ) : scale === 0 ? (
             <SelectItem key="0" value="0">
               {t('upscale.noUpscale')}
             </SelectItem>

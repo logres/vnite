@@ -52,6 +52,7 @@ export interface configDocs {
         defaultDataSource: 'steam' | 'vndb' | 'bangumi' | 'ymgal' | 'igdb' | 'dlsite' | string
         defaultMediaDataSource: 'google' | string
         hdArtworkOnAdd: boolean
+        uhdArtworkOnAdd: boolean
         fetchScoreOnAdd: boolean
         cacheDescriptionImages: boolean
       }
@@ -389,6 +390,7 @@ export const DEFAULT_CONFIG_VALUES: Readonly<configDocs> = {
         defaultDataSource: 'steam',
         defaultMediaDataSource: 'google',
         hdArtworkOnAdd: true,
+        uhdArtworkOnAdd: true,
         fetchScoreOnAdd: false,
         cacheDescriptionImages: false
       },

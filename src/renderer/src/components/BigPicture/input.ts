@@ -6,6 +6,7 @@ export type BigPictureAction =
   | 'confirm'
   | 'back'
   | 'artwork'
+  | 'music'
   | 'library'
   | 'escape'
   | 'previous'
@@ -17,6 +18,7 @@ type ButtonAction = Exclude<BigPictureAction, Direction>
 
 const BUTTONS: readonly [number, ButtonAction][] = [
   [9, 'menu'],
+  [11, 'music'],
   [0, 'confirm'],
   [1, 'back'],
   [2, 'artwork'],

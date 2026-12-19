@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useConfigState } from '~/hooks'
 import { toast } from 'sonner'
 import { Button } from '~/components/ui/button'
 import { UpscaleConfigControl } from '~/components/utils/UpscaleConfigControl'
@@ -9,6 +10,8 @@ import { useGameBatchAdderStore } from './store'
 export function GameList(): React.JSX.Element {
   const { t } = useTranslation(['adder', 'game'])
   const { isLoading, enableUpscale, actions } = useGameBatchAdderStore()
+  const [hd] = useConfigState('game.scraper.common.hdArtworkOnAdd')
+  const [uhd] = useConfigState('game.scraper.common.uhdArtworkOnAdd')
   const { addAllGames } = useGameAdder()
 
   const handleAddAll = (): void => {
@@ -28,7 +31,7 @@ export function GameList(): React.JSX.Element {
             {isLoading ? t('gameBatchAdder.actions.adding') : t('gameBatchAdder.actions.addAll')}
           </Button>
           <UpscaleConfigControl
-            checked={enableUpscale}
+            checked={enableUpscale ?? (hd !== false && uhd !== false)}
             onCheckedChange={actions.setEnableUpscale}
             label={t('game:detail.properties.media.actions.upscaleImage')}
             disabled={isLoading}
