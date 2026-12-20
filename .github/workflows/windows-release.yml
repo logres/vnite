@@ -22,7 +22,14 @@ jobs:
         with:
           node-version: 24
       - uses: pnpm/action-setup@v4
+      # The node-gyp bundled with this Electron rebuild still imports distutils.
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: '3.11'
       - run: pnpm install --frozen-lockfile
+        env:
+          NODE_GYP_FORCE_PYTHON: ${{ steps.python.outputs.python-path }}
       - run: pnpm run build
       - run: node --test tests/*.test.mjs
       - run: pnpm exec electron-builder --win nsis --x64 --publish never
