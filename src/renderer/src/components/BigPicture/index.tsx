@@ -33,6 +33,8 @@ import { acceptsAction, type PicturePhase } from './transition'
 import { useController } from './useController'
 import { Backdrop, GameArtwork, WarmArtwork } from './GameArtwork'
 import { ThemePreview } from './ThemePreview'
+import { navigationCue } from './navigationSound'
+import { useNavigationSounds } from './useNavigationSounds'
 import { useShelfMotion } from './useShelfMotion'
 import './style.css'
 import './transition.css'
@@ -171,6 +173,16 @@ function BigPicture({
   const visible = library
     ? shelf.ids.slice(page * pageSize, (page + 1) * pageSize)
     : shelf.ids.slice(0, columns).map((_, i) => shelf.ids[(index + i) % shelf.ids.length])
+  const previewId = !clean && hover && visible.includes(hover) ? hover : id
+  const sounds = useNavigationSounds(
+    (phase === 'open' || phase === 'covering') && !anyRunning,
+    muted,
+    previewId !== id && !pending ? previewId : ''
+  )
+  const cursor = useRef(focus)
+  useLayoutEffect(() => {
+    cursor.current = focus
+  }, [focus])
 
   function title(key: string): string {
     return meta[key].nsfw && privacy >= NSFWBlurLevel.BlurImageAndTitle
@@ -180,24 +192,28 @@ function BigPicture({
   function hideArt(key: string): boolean {
     return !!meta[key].nsfw && privacy >= NSFWBlurLevel.BlurImage
   }
-  function move(action: Move): void {
+  function select(next: Focus, action: Move | 'page'): void {
+    if (launching.current) return
     setHover('')
-    setFocus((prev) => navigate(prev, shelves, action))
+    // A burst can arrive before React commits the previous input. Keep sound
+    // tied to accepted moves, never to rerenders, sorting or restored focus.
+    const cue = navigationCue(cursor.current, next, action)
+    cursor.current = next
+    setFocus(next)
+    if (cue) sounds.play(cue)
     panel.current?.focus({ preventScroll: true })
+  }
+  function move(action: Move): void {
+    select(navigate(cursor.current, shelves, action), action)
   }
   function choose(key: string): void {
-    setHover('')
-    if (launching.current) return
     if (!library && key === id) void launch()
-    else setFocus({ id: key })
-    panel.current?.focus({ preventScroll: true })
+    else select({ id: key }, 'confirm')
   }
   function changePage(delta: number): void {
-    setHover('')
     const next = (page + delta + pages) % pages
     const target = Math.min(next * pageSize + (index % pageSize), shelf.ids.length - 1)
-    setFocus({ ...focus, id: shelf.ids[target] })
-    panel.current?.focus({ preventScroll: true })
+    select({ ...focus, id: shelf.ids[target] }, 'page')
   }
   useLayoutEffect(() => {
     if (idle) return
@@ -219,6 +235,7 @@ function BigPicture({
   async function launch(): Promise<void> {
     if (!id || launching.current || useRunningGames.getState().runningGames.includes(id)) return
     launching.current = true
+    setHover('')
     setPending(true)
     panel.current?.focus({ preventScroll: true })
     try {
@@ -229,7 +246,10 @@ function BigPicture({
         toast.error(t('utils:game.starting.pathInvalid'))
         return
       }
-      if (panel.current) await startGame(id)
+      if (panel.current) {
+        sounds.play('launch')
+        await startGame(id)
+      }
     } catch {
       toast.error(t('utils:notifications.gameLaunchFailed'))
     } finally {
@@ -238,22 +258,30 @@ function BigPicture({
     }
   }
 
+  function toggleControls(): void {
+    setHover('')
+    sounds.play(clean ? 'section' : 'back')
+    setClean(!clean)
+  }
+
   function handle(action: Exclude<BigPictureAction, 'menu'>): boolean {
     if (launching.current) return false
     panel.current?.focus({ preventScroll: true })
     if (action === 'music') toggleMusic()
+    else if (action === 'effects') sounds.cycle()
     else if (action === 'artwork') {
       if (id && !library) {
         localStorage.setItem('bigPicture.fullBleedView', poster ? 'background' : 'poster')
         setPoster(!poster)
+        sounds.play('section')
       }
     } else if (clean) {
       if (action === 'left' || action === 'right') move(action)
-      else setClean(false)
+      else toggleControls()
     } else if (action === 'escape' || action === 'back') {
       if (library) move('back')
       else if (action === 'escape' || !id) close()
-      else setClean(true)
+      else toggleControls()
     } else if (action === 'confirm' && !library) {
       void launch()
     } else {
@@ -329,7 +357,7 @@ function BigPicture({
       .map((delta) => shelf.ids[(index + delta + shelf.ids.length) % shelf.ids.length])
       .filter((key) => key && key !== id && !hideArt(key))
   )
-  const previewId = !clean && hover && visible.includes(hover) ? hover : id
+  const effectsLabel = t(`bigPicture.effects.${sounds.level}`)
   return (
     <div
       ref={panel}
@@ -348,7 +376,7 @@ function BigPicture({
       data-clean={clean}
       onClick={(e) => {
         if (phase !== 'open') return
-        if (clean) setClean(false)
+        if (clean) toggleControls()
         else if (e.target === e.currentTarget) handle('back')
       }}
       onContextMenu={(e) => {
@@ -377,6 +405,26 @@ function BigPicture({
         [...warmIds].map((key) => <WarmArtwork key={key} id={key} poster={showPoster} />)}
       <div className="bp-chrome" inert={clean || phase !== 'open'}>
         <header className="bp-top">
+          {!idle && !library && (
+            <button
+              type="button"
+              className="bp-effects"
+              aria-label={effectsLabel}
+              aria-keyshortcuts="S"
+              title={effectsLabel + ' (S / L3)'}
+              onClick={sounds.cycle}
+            >
+              <span
+                className={
+                  sounds.level === 'off'
+                    ? 'icon-[mdi--volume-off]'
+                    : sounds.level === 'soft'
+                      ? 'icon-[mdi--volume-low]'
+                      : 'icon-[mdi--volume-medium]'
+                }
+              />
+            </button>
+          )}
           {!idle && previewId && !hideArt(previewId) && (
             <ThemePreview
               id={previewId}

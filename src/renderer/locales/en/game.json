@@ -1,5 +1,10 @@
 {
   "bigPicture": {
+    "effects": {
+      "soft": "Interface sounds · Soft",
+      "normal": "Interface sounds · Normal",
+      "off": "Interface sounds · Off"
+    },
     "menuMusic": "Elementary · Scott Buckley · CC BY 4.0\nwww.scottbuckley.com.au",
     "song": "Big Picture background music",
     "artist": "Composer",

@@ -98,6 +98,8 @@ Vnite 的国际化工作托管在 [Weblate](https://hosted.weblate.org/projects/
 
 - 大屏默认配乐 · [Elementary](https://www.scottbuckley.com.au/library/elementary/) by Scott Buckley — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [www.scottbuckley.com.au](https://www.scottbuckley.com.au)。本版本调整了均衡、动态、音量、淡入淡出和编码。
 
+- 大屏操作音效 · Kenney 的 [Interface Sounds](https://kenney.nl/assets/interface-sounds) 与 [UI Audio](https://kenney.nl/assets/ui-audio)（[CC0](https://creativecommons.org/publicdomain/zero/1.0/)），经剪辑、变调、滤波和混音。
+
 - [VNDB API](https://api.vndb.org/kana)
 - [Steam API](https://partner.steamgames.com/doc/api)
 - [YMGal API](https://www.ymgal.games/developer)

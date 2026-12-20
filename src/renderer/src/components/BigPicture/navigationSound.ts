@@ -1,0 +1,137 @@
+import type { Focus, Move } from './navigation'
+
+export type SoundLevel = 'soft' | 'normal' | 'off'
+export type Cue = 'move' | 'hover' | 'section' | 'confirm' | 'back' | 'launch' | 'level'
+
+// The four mono clips share one local WAV. Each range includes a short silent
+// tail so resampling at the output device never crosses into the next sound.
+const tick = [0, 0.09] as const
+const confirm = [0.22, 0.19] as const
+const clips = {
+  move: tick,
+  hover: tick,
+  level: tick,
+  section: [0.09, 0.13],
+  confirm,
+  launch: confirm,
+  back: [0.41, 0.17]
+} as const
+
+export function navigationCue(from: Focus, to: Focus, action: Move | 'page'): Cue | undefined {
+  if (!from.id || !to.id) return
+  if (from.library && !to.library) return action === 'back' ? 'back' : 'confirm'
+  if (from.library?.key !== to.library?.key) return 'section'
+  if (from.id === to.id) return
+  if (action === 'previous' || action === 'next' || action === 'page') return 'section'
+  return 'move'
+}
+
+export function soundLevel(saved: string | null, musicMuted: boolean): SoundLevel {
+  if (saved === 'off' || saved === 'normal' || saved === 'soft') return saved
+  return musicMuted ? 'off' : 'soft'
+}
+
+export function nextLevel(level: SoundLevel): SoundLevel {
+  return level === 'soft' ? 'normal' : level === 'normal' ? 'off' : 'soft'
+}
+
+export type NavigationAudio = {
+  play: (cue: Cue, level: SoundLevel) => void
+  close: () => void
+}
+
+// One short-lived voice per action. Repeated navigation can interrupt a tail,
+// but must never build a queue or replay keys after a blur.
+export function createNavigationAudio(url: string): NavigationAudio {
+  // On Windows, constructing the first AudioContext can synchronously wait for
+  // Chromium's output service. Let the media pipeline open it asynchronously.
+  // This element only preloads the local bank and is never played.
+  const preload = new Audio()
+  const request = new AbortController()
+  let context: AudioContext | undefined
+  let samples: AudioBuffer | undefined
+  let last = -Infinity
+  let voice: GainNode | undefined
+  let sequence = 0
+  let audition: SoundLevel | undefined
+  let launchEnds = 0
+
+  function release(): void {
+    preload.oncanplay = null
+    preload.onerror = null
+    preload.removeAttribute('src')
+    preload.load()
+  }
+
+  async function prepare(): Promise<void> {
+    preload.oncanplay = null
+    const response = await fetch(url, { signal: request.signal })
+    const bytes = await response.arrayBuffer()
+    if (request.signal.aborted) return
+    context = new AudioContext({ latencyHint: 'interactive' })
+    const decoded = await context.decodeAudioData(bytes)
+    if (request.signal.aborted) return
+    samples = decoded
+    release()
+    if (audition) await play('level', audition)
+  }
+  preload.oncanplay = () => void prepare().catch(close)
+  preload.onerror = close
+  preload.preload = 'auto'
+  preload.src = url
+  preload.load()
+
+  async function play(cue: Cue, level: SoundLevel): Promise<void> {
+    if (level === 'off' || request.signal.aborted) return
+    if (!context || !samples) {
+      // Only an explicit volume change warrants a sample after device startup.
+      audition = cue === 'level' ? level : undefined
+      return
+    }
+    const now = performance.now()
+    const elapsed = now - last
+    const browsing = cue === 'move' || cue === 'hover' || cue === 'section'
+    // Allow each 110 ms stick repeat, thin faster keyboard/wheel bursts.
+    if (browsing && elapsed < 88) return
+    last = now
+    const token = ++sequence
+    if (context.state === 'suspended') await context.resume()
+    if (request.signal.aborted || token !== sequence || performance.now() - now > 85) return
+    const start = context.currentTime
+    voice?.gain.setTargetAtTime(0, start, 0.003)
+    const source = context.createBufferSource()
+    source.buffer = samples
+    const gain = context.createGain()
+    const weight = browsing && elapsed < 200 ? 0.58 : 1
+    gain.gain.value = (level === 'soft' ? 0.115 : 0.2) * weight * (cue === 'hover' ? 0.65 : 1)
+    voice = gain
+    source.connect(gain).connect(context.destination)
+    source.onended = () => {
+      if (voice === gain) voice = undefined
+      source.disconnect()
+      gain.disconnect()
+    }
+    const [offset, duration] = clips[cue]
+    source.start(start, offset, duration)
+    launchEnds = cue === 'launch' ? performance.now() + duration * 1000 : 0
+  }
+
+  function close(): void {
+    if (request.signal.aborted) return
+    request.abort()
+    release()
+    const dispose = (): void => void context?.close().catch(() => {})
+    // A fast launcher can claim focus within 25 ms. Let only the already
+    // started launch cue finish, without delaying the game or accepting input.
+    const tail = launchEnds - performance.now()
+    if (tail > 0 && context?.state === 'running') setTimeout(dispose, tail)
+    else dispose()
+  }
+  return {
+    play: (cue, level) => {
+      // Audio is optional, including when the output device is removed mid-session.
+      void play(cue, level).catch(() => {})
+    },
+    close
+  }
+}

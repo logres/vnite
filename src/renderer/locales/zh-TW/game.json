@@ -1,5 +1,10 @@
 {
   "bigPicture": {
+    "effects": {
+      "soft": "操作音效 · 輕柔",
+      "normal": "操作音效 · 標準",
+      "off": "操作音效 · 關閉"
+    },
     "menuMusic": "Elementary · Scott Buckley · CC BY 4.0\nwww.scottbuckley.com.au",
     "song": "大螢幕背景音樂",
     "artist": "作曲",

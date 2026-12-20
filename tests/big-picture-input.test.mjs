@@ -27,7 +27,7 @@ test('first Start press works, then buttons require release, including after res
   assert.equal(reader.poll([pad(0, [9])], 80), null)
 })
 
-test('face and shoulder buttons map and trigger on rising edges', () => {
+test('face buttons, shoulders and stick clicks trigger on rising edges', () => {
   const reader = createGamepadReader()
   for (const [button, action] of [
     [0, 'confirm'],
@@ -35,7 +35,9 @@ test('face and shoulder buttons map and trigger on rising edges', () => {
     [2, 'artwork'],
     [3, 'library'],
     [4, 'previous'],
-    [5, 'next']
+    [5, 'next'],
+    [10, 'effects'],
+    [11, 'music']
   ]) {
     assert.equal(reader.poll([pad(0, [button])], button * 100), action)
     assert.equal(reader.poll([pad(0, [button])], button * 100 + 10), null)

@@ -1,5 +1,10 @@
 {
   "bigPicture": {
+    "effects": {
+      "soft": "操作音 · 小",
+      "normal": "操作音 · 標準",
+      "off": "操作音 · オフ"
+    },
     "menuMusic": "Elementary · Scott Buckley · CC BY 4.0\nwww.scottbuckley.com.au",
     "song": "大画面のBGM",
     "artist": "作曲",

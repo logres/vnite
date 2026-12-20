@@ -71,15 +71,7 @@ export function ThemePreview({
       title={[track, label + ' (M / R3)'].filter(Boolean).join('\n')}
       onClick={toggle}
     >
-      <span
-        className={
-          muted
-            ? 'icon-[mdi--volume-off]'
-            : playing
-              ? 'icon-[mdi--music-note]'
-              : 'icon-[mdi--volume-medium]'
-        }
-      />
+      <span className={muted ? 'icon-[mdi--music-note-off]' : 'icon-[mdi--music-note]'} />
     </button>
   )
 }
