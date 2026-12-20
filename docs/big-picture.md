@@ -15,6 +15,14 @@ Open the gamepad button in the title bar or press **Start** while Vnite has focu
 | R3 | M | Toggle music |
 | | Esc | Close the current view or leave Big Picture |
 
+### Touch
+
+Swipe left or right on the artwork or covers to browse. Swipe up or down to change groups. Each group remembers the selection during this visit. Tap a cover to select it, then tap Play to launch. Tapping the selected cover again leaves it selected.
+
+In the grid, swipe horizontally to turn pages when more than one page is available. Tap a cover to return to the shelf with that title selected. The back arrow returns to the original shelf. Tap the main artwork to hide the controls and tap again to bring them back.
+
+An extra finger cancels the current one-finger gesture. Lift all fingers before trying again. Touch handling is scoped to the Big Picture view. For streaming, send native touch events from the client. A client that translates a tap into a mouse click uses the mouse controls instead.
+
 The shelf follows library visibility rules and shows locally playable titles. Opening from a game’s details selects that title when available. Navigation works during entry. A launch requires a fresh confirmation once the window has switched to fullscreen.
 
 Once the visible desktop has settled on a game for 750 ms, Vnite uses an idle callback to prepare one preview and up to five shelf thumbnails. The hidden view shares the shelf’s filters and artwork privacy settings. It has no keyboard focus, music or clock timer. Hiding or minimizing the window, starting a game or backing up stops preparation. Opening early follows the normal loading path without waiting for the idle callback.

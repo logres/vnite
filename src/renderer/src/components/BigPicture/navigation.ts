@@ -25,9 +25,11 @@ export function buildShelves(
   return shelves
 }
 
+type Position = { key: string; remembered: Record<string, string> }
 export type Focus = {
   id: string
-  library?: { home: string; key: string; remembered: Record<string, string> }
+  row?: Position
+  library?: Position & { home: string }
 }
 export type Move =
   | 'left'
@@ -48,7 +50,8 @@ export function resolveFocus(
   focus: Focus,
   shelves: Shelf[]
 ): { shelf: Shelf; index: number; id: string } {
-  const shelf = shelves.find((s) => s.key === focus.library?.key) ?? shelves[0]
+  const key = focus.library?.key ?? focus.row?.key
+  const shelf = shelves.find((s) => s.key === key) ?? shelves[0]
   const index = Math.max(0, shelf.ids.indexOf(focus.id))
   return { shelf, index, id: shelf.ids[index] ?? '' }
 }
@@ -61,7 +64,11 @@ export function navigate(focus: Focus, shelves: Shelf[], action: Move): Focus {
   if (!lib) {
     if (!id) return focus
     if (action === 'up' || action === 'library')
-      return { id, library: { home: id, key: shelf.key, remembered: {} } }
+      return {
+        ...focus,
+        id,
+        library: { home: id, key: shelf.key, remembered: focus.row?.remembered ?? {} }
+      }
     const jump = ids.length > columns ? columns : 1
     const offset =
       action === 'left'
@@ -73,17 +80,20 @@ export function navigate(focus: Focus, shelves: Shelf[], action: Move): Focus {
             : action === 'next'
               ? jump
               : 0
-    return { id: ids[wrap(index + offset, ids.length)] }
+    return { ...focus, id: ids[wrap(index + offset, ids.length)] }
   }
-  if (action === 'back')
-    return { id: shelves[0].ids.includes(lib.home) ? lib.home : (shelves[0].ids[0] ?? '') }
-  if (action === 'confirm') return { id }
+  if (action === 'back') {
+    const home = focus.row ? { id: lib.home, row: focus.row } : { id: lib.home }
+    return { ...home, id: resolveFocus(home, shelves).id }
+  }
+  if (action === 'confirm') return focus.row ? pickCover(focus, id) : { id }
   if (action === 'next' || action === 'previous') {
     const next =
       shelves[wrap(shelves.indexOf(shelf) + (action === 'next' ? 1 : -1), shelves.length)]
     const remembered = { ...lib.remembered, [shelf.key]: id }
     const target = remembered[next.key]
     return {
+      ...focus,
       id: next.ids.includes(target) ? target : next.ids.includes(id) ? id : (next.ids[0] ?? ''),
       library: { ...lib, key: next.key, remembered }
     }
@@ -101,4 +111,20 @@ export function navigate(focus: Focus, shelves: Shelf[], action: Move): Focus {
     dest = col + columns * wrap(row + (action === 'down' ? 1 : -1), height)
   }
   return { ...focus, id: ids[dest] }
+}
+
+// The touch shelf can browse a collection directly. A grid visit keeps the
+// original shelf until a tile is chosen, so Back can always undo the visit.
+export function pickCover(focus: Focus, id: string): Focus {
+  const position = focus.library ?? focus.row
+  if (!position) return { id }
+  return { id, row: { key: position.key, remembered: position.remembered } }
+}
+
+export function switchShelf(focus: Focus, shelves: Shelf[], direction: 'previous' | 'next'): Focus {
+  if (shelves.length < 2) return focus
+  if (focus.library) return navigate(focus, shelves, direction)
+  const grid = navigate(focus, shelves, 'library')
+  const next = navigate(grid, shelves, direction)
+  return pickCover(next, next.id)
 }

@@ -24,7 +24,9 @@ import {
   columns,
   pageSize,
   navigate,
+  pickCover,
   resolveFocus,
+  switchShelf,
   type Focus,
   type Move
 } from './navigation'
@@ -36,6 +38,7 @@ import { ThemePreview } from './ThemePreview'
 import { navigationCue } from './navigationSound'
 import { useNavigationSounds } from './useNavigationSounds'
 import { useShelfMotion } from './useShelfMotion'
+import { useTouchNavigation } from './useTouchNavigation'
 import './style.css'
 import './transition.css'
 
@@ -213,7 +216,7 @@ function BigPicture({
   }
   function choose(key: string): void {
     if (!library && key === id) void launch()
-    else select({ id: key }, 'confirm')
+    else select(focus.row ? pickCover(focus, key) : { id: key }, 'confirm')
   }
   function changePage(delta: number): void {
     const next = (page + delta + pages) % pages
@@ -269,6 +272,27 @@ function BigPicture({
     setClean(!clean)
   }
 
+  const touch = useTouchNavigation(panel, phase === 'open' && !pending, {
+    engage: () => setHover(''),
+    background: () => {
+      if (clean) toggleControls()
+      else handle('back')
+    },
+    pick: (key) => {
+      if (visible.includes(key)) select(pickCover(cursor.current, key), 'confirm')
+    },
+    swipe: (direction) => {
+      if (!id) return
+      if (direction === 'next' || direction === 'previous') {
+        select(switchShelf(cursor.current, shelves, direction), direction)
+      } else if (library && pages > 1) {
+        changePage(direction === 'right' ? 1 : -1)
+      } else {
+        move(direction)
+      }
+    }
+  })
+
   function handle(action: Exclude<BigPictureAction, 'menu'>): boolean {
     if (launching.current) return false
     panel.current?.focus({ preventScroll: true })
@@ -309,6 +333,7 @@ function BigPicture({
         key={key}
         type="button"
         className="bp-tile"
+        data-game={key}
         aria-pressed={key === id}
         aria-label={name}
         onPointerMove={(e) => {
@@ -352,7 +377,13 @@ function BigPicture({
         title={label + (next ? ' (E)' : ' (Q)')}
         onClick={() => move(next ? 'next' : 'previous')}
       >
-        {next ? 'RB' : 'LB'}
+        {touch ? (
+          <span className={next ? 'icon-[mdi--chevron-right]' : 'icon-[mdi--chevron-left]'} />
+        ) : next ? (
+          'RB'
+        ) : (
+          'LB'
+        )}
       </button>
     )
   }
@@ -379,6 +410,7 @@ function BigPicture({
       data-compact={compact}
       data-poster={showPoster}
       data-clean={clean}
+      data-touch={touch}
       onClick={(e) => {
         if (phase !== 'open') return
         if (clean) toggleControls()
@@ -386,6 +418,7 @@ function BigPicture({
       }}
       onContextMenu={(e) => {
         e.preventDefault()
+        if ((e.nativeEvent as PointerEvent).pointerType === 'touch') return
         if (phase === 'open') handle('back')
         else close()
       }}
@@ -541,6 +574,11 @@ function BigPicture({
         ) : (
           id && (
             <section ref={strip} className="bp-shelf" aria-label={t('bigPicture.library')}>
+              {shelves.length > 1 && (touch || focus.row) && (
+                <span className="bp-shelf-group" aria-live="polite">
+                  {shelf.name}
+                </span>
+              )}
               {visible.length > 1 && arrow('left')}
               {visible.map(cover)}
               {visible.length > 1 && arrow('right')}
