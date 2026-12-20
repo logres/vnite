@@ -256,7 +256,6 @@ html:has(> body > .bp) {
 }
 .bp-shelf .bp-tile[aria-pressed='true'] {
   width: calc(9.05 * var(--u));
-  margin-right: calc(0.4 * var(--u));
 }
 .bp-tile:not([aria-pressed='true']) {
   opacity: 0.81;

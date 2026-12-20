@@ -3,6 +3,22 @@ type Contact = { identifier: number; clientX: number; clientY: number }
 type Gesture = 'tap' | Swipe
 type Offset = { x: number; y: number }
 
+export type CoverTap = { game: string; x: number; y: number; time: number }
+
+export function doubleTap(
+  previous: CoverTap | undefined,
+  tap: CoverTap,
+  shortSide: number
+): boolean {
+  if (!previous || tap.game !== previous.game) return false
+  const elapsed = tap.time - previous.time
+  return (
+    elapsed > 0 &&
+    elapsed <= 340 &&
+    Math.hypot(tap.x - previous.x, tap.y - previous.y) <= Math.max(12, shortSide * 0.04)
+  )
+}
+
 // Use the short side of the actual viewport, not screen pixels or a particular
 // phone model. A trip outside the tap radius can never turn back into a tap.
 export class TouchStroke {

@@ -20,6 +20,23 @@
   display: none;
 }
 
+/* The game opens above the existing scene. Only the controls recede. Keep
+   the final frame static while a windowed game or scaler covers part of it. */
+.bp-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 42%, #06102370, #03091ae6);
+  opacity: 0;
+}
+.bp[data-handoff='true'] .bp-scene::after {
+  opacity: 1;
+}
+.bp[data-handoff='true'] .bp-chrome {
+  opacity: 0;
+  visibility: hidden;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .bp {
     --bp-settle: cubic-bezier(0.19, 0.72, 0.22, 1);
@@ -110,5 +127,31 @@
     transition:
       visibility 0s 100ms,
       transform 755ms 200ms var(--bp-settle);
+  }
+  .bp-scene::after {
+    transition: opacity 520ms var(--bp-dissolve);
+  }
+  .bp[data-handoff='true'] .bp-scene::after {
+    transition: opacity 1000ms 110ms var(--bp-dissolve);
+  }
+  .bp[data-handoff='true'] .bp-art {
+    transform: scale(1.036);
+    transition: transform 1350ms var(--bp-settle);
+  }
+  .bp[data-handoff='true'] .bp-chrome {
+    transition:
+      opacity 235ms ease-out,
+      visibility 0s 235ms;
+  }
+  .bp[data-handoff='true'] .bp-info,
+  .bp[data-handoff='true'] .bp-shelf {
+    transform: translateY(1.6vh);
+    transition: transform 285ms var(--bp-dissolve);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bp[data-handoff='true'] .bp-chrome {
+    transition: none;
   }
 }

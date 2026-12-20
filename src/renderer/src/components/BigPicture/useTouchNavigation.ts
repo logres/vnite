@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { TouchStroke, type Swipe } from './touch'
+import { doubleTap, TouchStroke, type CoverTap, type Swipe } from './touch'
 
 type Actions = {
   engage: () => void
   swipe: (direction: Swipe) => void
   pick: (game: string) => void
+  launch?: (game: string) => void
   background: () => void
 }
 
@@ -23,9 +24,19 @@ export function useTouchNavigation(
     if (!panel.current || !enabled) return
     const root = panel.current
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    let active: { stroke: TouchStroke; target: Element; row: HTMLElement | null } | undefined
+    let lastTap: CoverTap | undefined
+    let active:
+      | {
+          stroke: TouchStroke
+          target: Element
+          row: HTMLElement | null
+          previous?: CoverTap
+          started: number
+        }
+      | undefined
 
     function cancel(): void {
+      lastTap = undefined
       if (active?.row) {
         active.row.removeAttribute('data-dragging')
         active.row.style.removeProperty('translate')
@@ -37,11 +48,16 @@ export function useTouchNavigation(
       // Chromium otherwise promotes a release to mouse down/up + click on
       // whichever tile has slid into the old position. Route taps explicitly.
       event.preventDefault()
+      // Any intervening gesture consumes the first tap, including a second
+      // finger, a drag, or a cancelled touch that never produces a release.
+      const previous = lastTap
       cancel()
       setTouch(true)
       latest.current.engage()
       if (event.touches.length !== 1 || !(event.target instanceof Element)) return
       active = {
+        previous,
+        started: event.timeStamp,
         stroke: new TouchStroke(
           event.touches[0],
           event.timeStamp,
@@ -80,12 +96,19 @@ export function useTouchNavigation(
       }
       if (button.disabled) return
       const key = button.dataset.game
-      if (key) latest.current.pick(key)
-      else button.click()
+      if (!key) return button.click()
+      const { launch, pick } = latest.current
+      if (launch && event.timeStamp - gesture.started < 260) {
+        const tap = { game: key, x: contact.clientX, y: contact.clientY, time: event.timeStamp }
+        if (doubleTap(gesture.previous, tap, Math.min(innerWidth, innerHeight))) return launch(key)
+        lastTap = tap
+      }
+      pick(key)
     }
 
     function mouse(event: PointerEvent): void {
       if (event.pointerType !== 'mouse' || active) return
+      if (event.type === 'pointerdown') lastTap = undefined
       if (event.type === 'pointerdown' || event.movementX || event.movementY) setTouch(false)
     }
 
@@ -96,6 +119,7 @@ export function useTouchNavigation(
     root.addEventListener('pointermove', mouse)
     root.addEventListener('pointerdown', mouse)
     window.addEventListener('blur', cancel)
+    window.addEventListener('keydown', cancel)
     window.addEventListener('resize', cancel)
     document.addEventListener('visibilitychange', cancel)
     return () => {
@@ -107,6 +131,7 @@ export function useTouchNavigation(
       root.removeEventListener('pointermove', mouse)
       root.removeEventListener('pointerdown', mouse)
       window.removeEventListener('blur', cancel)
+      window.removeEventListener('keydown', cancel)
       window.removeEventListener('resize', cancel)
       document.removeEventListener('visibilitychange', cancel)
     }

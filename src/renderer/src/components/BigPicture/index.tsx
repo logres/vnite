@@ -23,6 +23,7 @@ import {
   buildShelves,
   columns,
   pageSize,
+  shelfCovers,
   navigate,
   pickCover,
   resolveFocus,
@@ -141,6 +142,8 @@ function BigPicture({
   // falls back to the first playable tile for hidden, missing or non-local games.
   const idle = phase === 'desktop'
   const [focus, setFocus] = useState<Focus>({ id: desktopGame })
+  const [shelfAnchor, setShelfAnchor] = useState<string>()
+  const firstClick = useRef<HTMLButtonElement | null>(null)
   const collections = useGameCollectionStore((s) => s.documents)
   const [poster, setPoster] = useState(
     () => localStorage.getItem('bigPicture.fullBleedView') === 'poster'
@@ -154,6 +157,7 @@ function BigPicture({
   }
   const [clean, setClean] = useState(false)
   const [pending, setPending] = useState(false)
+  const [launchId, setLaunchId] = useState('')
   const launching = useRef(false)
   const shelves = useMemo(() => {
     const local = ids.filter((id) => {
@@ -175,15 +179,22 @@ function BigPicture({
   const strip = useShelfMotion(id, library || phase !== 'open')
   const compact = library && shelf.ids.length <= columns
   const running = useRunningGames((s) => s.runningGames.includes(id))
+  // Only a launch from this shelf owns the transition. A failed launch and
+  // game:exiting both remove the running id, revealing the controls immediately.
+  const handingOff = phase === 'open' && !!launchId && launchId === id && (pending || running)
+  useLayoutEffect(() => {
+    if (launchId && !handingOff) setLaunchId('')
+  }, [handingOff, launchId])
   const page = Math.floor(index / pageSize)
   const pages = Math.ceil(shelf.ids.length / pageSize)
   const visible = library
     ? shelf.ids.slice(page * pageSize, (page + 1) * pageSize)
-    : shelf.ids.slice(0, columns).map((_, i) => shelf.ids[(index + i) % shelf.ids.length])
+    : shelfCovers(shelf.ids, index, shelfAnchor)
   const previewId = !clean && hover && visible.includes(hover) ? hover : id
   const audioAvailable = windowVisible && !anyRunning
   const sounds = useNavigationSounds(
-    audioAvailable && (phase === 'open' || phase === 'covering'),
+    audioAvailable,
+    phase,
     muted,
     previewId !== id && !pending ? previewId : ''
   )
@@ -201,7 +212,8 @@ function BigPicture({
     return !!meta[key].nsfw && privacy >= NSFWBlurLevel.BlurImage
   }
   function select(next: Focus, action: Move | 'page'): void {
-    if (launching.current) return
+    if (launching.current || handingOff) return
+    setShelfAnchor(!library && action === 'confirm' ? visible[0] : undefined)
     setHover('')
     // A burst can arrive before React commits the previous input. Keep sound
     // tied to accepted moves, never to rerenders, sorting or restored focus.
@@ -215,8 +227,10 @@ function BigPicture({
     select(navigate(cursor.current, shelves, action), action)
   }
   function choose(key: string): void {
-    if (!library && key === id) void launch()
-    else select(focus.row ? pickCover(focus, key) : { id: key }, 'confirm')
+    select(focus.row ? pickCover(focus, key) : { id: key }, 'confirm')
+  }
+  function openCover(key: string): void {
+    if (phase === 'open' && !library && !clean && key === id) void launch()
   }
   function changePage(delta: number): void {
     const next = (page + delta + pages) % pages
@@ -241,7 +255,13 @@ function BigPicture({
   }, [id, focus.id, idle])
 
   async function launch(): Promise<void> {
-    if (!id || launching.current || useRunningGames.getState().runningGames.includes(id)) return
+    if (
+      !id ||
+      handingOff ||
+      launching.current ||
+      useRunningGames.getState().runningGames.includes(id)
+    )
+      return
     launching.current = true
     setHover('')
     setPending(true)
@@ -254,7 +274,8 @@ function BigPicture({
         toast.error(t('utils:game.starting.pathInvalid'))
         return
       }
-      if (panel.current) {
+      if (panel.current?.dataset.phase === 'open') {
+        setLaunchId(id)
         sounds.play('launch')
         await startGame(id)
       }
@@ -274,15 +295,17 @@ function BigPicture({
 
   const touch = useTouchNavigation(panel, phase === 'open' && !pending, {
     engage: () => setHover(''),
+    launch: library || handingOff ? undefined : openCover,
     background: () => {
-      if (clean) toggleControls()
+      if (handingOff) setLaunchId('')
+      else if (clean) toggleControls()
       else handle('back')
     },
     pick: (key) => {
       if (visible.includes(key)) select(pickCover(cursor.current, key), 'confirm')
     },
     swipe: (direction) => {
-      if (!id) return
+      if (!id || handingOff) return
       if (direction === 'next' || direction === 'previous') {
         select(switchShelf(cursor.current, shelves, direction), direction)
       } else if (library && pages > 1) {
@@ -295,6 +318,10 @@ function BigPicture({
 
   function handle(action: Exclude<BigPictureAction, 'menu'>): boolean {
     if (launching.current) return false
+    if (handingOff) {
+      if (action === 'back' || action === 'escape') setLaunchId('')
+      return false
+    }
     panel.current?.focus({ preventScroll: true })
     if (action === 'music') toggleMusic()
     else if (action === 'effects') sounds.cycle()
@@ -341,7 +368,14 @@ function BigPicture({
             setHover(key)
         }}
         onPointerLeave={() => setHover((value) => (value === key ? '' : value))}
-        onClick={() => choose(key)}
+        onClick={(event) => {
+          // Chromium can send a double click to the second target alone when
+          // the layout changes. Only accept a pair on the same shelf button.
+          const pair = event.detail === 2 && firstClick.current === event.currentTarget
+          firstClick.current = !library && event.detail === 1 ? event.currentTarget : null
+          if ((pair || event.detail === 0) && key === id && !library) openCover(key)
+          else choose(key)
+        }}
         disabled={pending}
       >
         <span className="bp-fallback">{name}</span>
@@ -410,10 +444,12 @@ function BigPicture({
       data-compact={compact}
       data-poster={showPoster}
       data-clean={clean}
+      data-handoff={handingOff}
       data-touch={touch}
       onClick={(e) => {
-        if (phase !== 'open') return
-        if (clean) toggleControls()
+        if (phase !== 'open' || pending) return
+        if (handingOff) setLaunchId('')
+        else if (clean) toggleControls()
         else if (e.target === e.currentTarget) handle('back')
       }}
       onContextMenu={(e) => {
@@ -440,8 +476,9 @@ function BigPicture({
         <div className="bp-veil" />
       </div>
       {phase === 'open' &&
+        !handingOff &&
         [...warmIds].map((key) => <WarmArtwork key={key} id={key} poster={showPoster} />)}
-      <div className="bp-chrome" inert={clean || phase !== 'open'}>
+      <div className="bp-chrome" inert={clean || handingOff || phase !== 'open'}>
         <header className="bp-top">
           {!idle && !library && (
             <button

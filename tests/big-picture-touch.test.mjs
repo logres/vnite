@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { TouchStroke } from '../src/renderer/src/components/BigPicture/touch.ts'
+import { doubleTap, TouchStroke } from '../src/renderer/src/components/BigPicture/touch.ts'
 import {
   navigate,
   pickCover,
   resolveFocus,
+  shelfCovers,
   switchShelf
 } from '../src/renderer/src/components/BigPicture/navigation.ts'
 
@@ -37,6 +38,32 @@ test('a return to the initial tile or a different contact cannot click Play', ()
   assert.equal(stroke.track(finger(-18, 2)).y, 0)
   assert.equal(stroke.finish(finger(), 180), undefined)
   assert.equal(new TouchStroke(finger(), 0, 393).finish(finger(0, 0, 8), 110), undefined)
+})
+
+test('two nearby taps on the same cover launch within one short interval', () => {
+  const tap = { game: 'c', x: 525, y: 285, time: 125 }
+  const second = { ...tap, x: 528, y: 282, time: 355 }
+  assert.equal(doubleTap(tap, second, 393), true)
+  assert.equal(doubleTap(undefined, second, 393), false)
+  assert.equal(doubleTap(tap, { ...second, game: 'e' }, 393), false)
+  assert.equal(doubleTap(tap, { ...second, time: 466 }, 393), false)
+  assert.equal(doubleTap(tap, tap, 393), false)
+  assert.equal(doubleTap(tap, { ...second, x: 566 }, 393), false)
+  assert.equal(doubleTap(tap, { ...second, x: 566 }, 1640), true)
+})
+
+test('shelf picks keep every hit target in order until browsing resumes', () => {
+  const { ids } = shelves[0]
+  const before = shelfCovers(ids, 4)
+  assert.deepEqual(before, ['e', 'f', 'a', 'b', 'c'])
+  for (const id of before) {
+    assert.deepEqual(shelfCovers(ids, ids.indexOf(id), before[0]), before)
+  }
+  assert.equal(shelfCovers(ids, 3, before[0])[0], 'd', 'a new order still includes the selection')
+  assert.equal(shelfCovers(ids, 2, 'missing')[0], 'c')
+  assert.equal(shelfCovers(ids, 2)[0], 'c')
+  assert.deepEqual(shelfCovers([], 0, 'missing'), [])
+  assert.deepEqual(shelfCovers(['a', 'b'], 1, 'a'), ['a', 'b'])
 })
 
 test('vertical swipes browse real shelves, horizontal moves and taps stay in the current one', () => {

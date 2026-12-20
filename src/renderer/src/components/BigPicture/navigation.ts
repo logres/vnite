@@ -1,5 +1,15 @@
 export const columns = 5
 export const pageSize = columns * 5
+
+// Pointer selection changes the hero immediately, but keeps the clicked cover
+// under the pointer. Directional navigation resumes from the chosen title.
+export function shelfCovers(ids: string[], selected: number, anchor?: string): string[] {
+  const first = anchor ? ids.indexOf(anchor) : -1
+  const pinned = first >= 0 && (selected - first + ids.length) % ids.length < columns
+  const start = pinned ? first : selected
+  return ids.slice(0, columns).map((_, i) => ids[(start + i) % ids.length])
+}
+
 type Collection = { _id: string; name: string; sort: number; games: string[] }
 export type Shelf = { key: string; name: string; ids: string[] }
 

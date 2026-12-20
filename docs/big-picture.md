@@ -15,9 +15,9 @@ Open the gamepad button in the title bar or press **Start** while Vnite has focu
 | R3 | M | Toggle music |
 | | Esc | Close the current view or leave Big Picture |
 
-### Touch
+### Covers and touch
 
-Swipe left or right on the artwork or covers to browse. Swipe up or down to change groups. Each group remembers the selection during this visit. Tap a cover to select it, then tap Play to launch. Tapping the selected cover again leaves it selected.
+Click or tap a shelf cover once to select it in place. Double-click or double-tap the same cover to launch. You can also select a cover and press Play. Swipe left or right on the artwork or covers to browse. Swipe up or down to change groups. Each group remembers the selection during this visit.
 
 In the grid, swipe horizontally to turn pages when more than one page is available. Tap a cover to return to the shelf with that title selected. The back arrow returns to the original shelf. Tap the main artwork to hide the controls and tap again to bring them back.
 
@@ -31,15 +31,17 @@ The illustration keeps its position on screen across the native window resize. I
 
 On Windows, test a small window in the light theme under rendering load. Check the right and bottom edges as the frame expands. Newly exposed pixels should match the dark canvas until the illustration fills them. The desktop should keep its original colors both during idle preparation and after exit.
 
-Vnite hands input to the launched game. Exit through the game’s own menu to return to the selected title. Big Picture restores its window after Vnite’s monitor detects the exit, even if the desktop setting for showing the window on exit is off. Some launchers keep a process alive after the game closes. Use the existing per-game monitor settings to select the process that represents the game session.
+When you launch a game from Big Picture, the controls fade and the artwork stays fullscreen behind the game, even during a slow start. The desktop preference to hide Vnite after launch still applies in the regular view. If you return to Vnite while the game is running, click or tap the artwork, press Back or use Esc to recover the controls.
+
+Exit through the game’s own menu to return to the selected title. Big Picture restores its window after Vnite’s monitor detects the exit, even if the desktop setting for showing the window on exit is off. Some launchers keep a process alive after the game closes. Use the existing per-game monitor settings to select the process that represents the game session.
 
 ## Interface sounds
 
 The speaker controls navigation sounds. The music note controls the soundtrack. On the first entry after upgrading, an existing music mute keeps both silent. After that, the two settings are saved independently on this computer.
 
-Moving between tiles, changing views or groups, confirming and going back have distinct cues. A held direction gets quieter. Hovering for 75 ms previews a softer tick. Unchanged selections, automatic focus changes and opening Big Picture are silent. If the audio device is still starting, navigation continues and old sounds are discarded.
+Entering and leaving Big Picture, moving between tiles, changing views or groups, confirming, going back and launching a game have distinct cues. A held direction gets quieter. Hovering for 75 ms previews a softer tick. Unchanged selections, automatic focus changes and idle preparation are silent. If the audio device is still starting, navigation continues and stale cues are discarded.
 
-The local [stereo audio bank](../src/renderer/assets/navigation.wav) uses four samples from Kenney’s [Interface Sounds](https://kenney.nl/assets/interface-sounds) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). The glass, click and opening sounds (`glass_001`, `glass_006`, `click_002` and `open_003`) were trimmed, retuned, filtered and layered with short stereo reflections. The tones rise on confirmation and descend on return. The four clips start at 0, 160, 400 and 720 ms. The file ends at 1000 ms.
+The local [stereo audio bank](../src/renderer/assets/navigation.wav) uses Kenney’s [Interface Sounds](https://kenney.nl/assets/interface-sounds) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). Retuned water drops and plucked notes sit over soft button sounds with short stereo reflections. The seven clips start at 0, 160, 400, 720, 1000, 1680 and 2550 ms in the order move, section, confirm, back, launch, enter and exit. The file ends at 3000 ms.
 
 ## Verification
 

@@ -56,9 +56,9 @@ test('stereo navigation clips retain a mono centre and end in silence', () => {
   assert.equal(bank.readUInt16LE(34), 16)
   const pcm = bank.subarray(44)
   const bytesPerMs = 24 * 2 * 2
-  assert.equal(pcm.length, 1000 * bytesPerMs)
+  assert.equal(pcm.length, 3000 * bytesPerMs)
   let start = 0
-  for (const end of [160, 400, 720, 1000]) {
+  for (const end of [160, 400, 720, 1000, 1680, 2550, 3000]) {
     const samples = pcm.subarray(start * bytesPerMs, end * bytesPerMs)
     let peak = 0
     let mid = 0
@@ -232,6 +232,38 @@ test('a level change plays one sample at the new volume once ready', async (t) =
   audio.close()
 })
 
+test('entry is a single short-lived request and exit has its own sound', async (t) => {
+  const { media, starts, advance } = audioDevice(t)
+  const audio = createNavigationAudio('bank.wav')
+  audio.play('enter', 'soft')
+  advance(475)
+  media[0].oncanplay()
+  await setImmediate()
+  audio.play('exit', 'soft')
+  assert.deepEqual(
+    starts.map((s) => [s.at, s.length]),
+    [
+      [1.68, 0.87],
+      [2.55, 0.45]
+    ]
+  )
+  audio.close()
+})
+
+test('a slow device, early navigation or a cancelled opening drops the welcome cue', async (t) => {
+  const { media, starts, advance } = audioDevice(t)
+  for (const [index, action] of ['late', 'move', 'exit'].entries()) {
+    const audio = createNavigationAudio('bank.wav')
+    audio.play('enter', 'normal')
+    if (action === 'late') advance(660)
+    else audio.play(action, 'normal')
+    media[index].oncanplay()
+    await setImmediate()
+    assert.deepEqual(starts, [])
+    audio.close()
+  }
+})
+
 test('a launch can finish its short cue while all further input is already disconnected', async (t) => {
   const { media, outputs, starts, advance } = audioDevice(t)
   t.mock.timers.enable({ apis: ['setTimeout'] })
@@ -242,9 +274,9 @@ test('a launch can finish its short cue while all further input is already disco
   advance(25)
   audio.close()
   audio.play('move', 'normal')
-  assert.deepEqual(starts, [{ at: 0.4, length: 0.32, gain: 0.115 }])
+  assert.deepEqual(starts, [{ at: 1, length: 0.68, gain: 0.115 }])
   assert.equal(outputs[0].close.mock.callCount(), 0)
-  t.mock.timers.tick(294)
+  t.mock.timers.tick(654)
   assert.equal(outputs[0].close.mock.callCount(), 0)
   t.mock.timers.tick(2)
   assert.equal(outputs[0].close.mock.callCount(), 1)

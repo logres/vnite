@@ -1,20 +1,34 @@
 import type { Focus, Move } from './navigation'
 
 export type SoundLevel = 'soft' | 'normal' | 'off'
-export type Cue = 'move' | 'hover' | 'section' | 'confirm' | 'back' | 'launch' | 'level'
+export type Cue =
+  | 'move'
+  | 'hover'
+  | 'section'
+  | 'confirm'
+  | 'back'
+  | 'launch'
+  | 'level'
+  | 'enter'
+  | 'exit'
 
-// The four stereo clips share one local WAV. Each range includes a short silent
+// Seven stereo clips share one local WAV. Each range includes a short silent
 // tail so resampling at the output device never crosses into the next sound.
 const tick = [0, 0.16] as const
 const confirm = [0.4, 0.32] as const
+// The first Windows output can take longer than the 420 ms cover fade.
+// Finish the 870 ms cue inside the following 1100 ms artwork reveal.
+const entryDeadline = 620
 const clips = {
   move: tick,
   hover: tick,
   level: tick,
   section: [0.16, 0.24],
   confirm,
-  launch: confirm,
-  back: [0.72, 0.28]
+  back: [0.72, 0.28],
+  launch: [1, 0.68],
+  enter: [1.68, 0.87],
+  exit: [2.55, 0.45]
 } as const
 
 export function navigationCue(from: Focus, to: Focus, action: Move | 'page'): Cue | undefined {
@@ -53,7 +67,7 @@ export function createNavigationAudio(url: string): NavigationAudio {
   let last = -Infinity
   let voice: GainNode | undefined
   let sequence = 0
-  let audition: SoundLevel | undefined
+  let pending: { cue: 'level' | 'enter'; level: SoundLevel; until: number } | undefined
   let launchEnds = 0
 
   function release(): void {
@@ -73,7 +87,8 @@ export function createNavigationAudio(url: string): NavigationAudio {
     if (request.signal.aborted) return
     samples = decoded
     release()
-    if (audition) await play('level', audition)
+    if (pending && performance.now() <= pending.until) await play(pending.cue, pending.level)
+    pending = undefined
   }
   preload.oncanplay = () => void prepare().catch(close)
   preload.onerror = close
@@ -84,8 +99,12 @@ export function createNavigationAudio(url: string): NavigationAudio {
   async function play(cue: Cue, level: SoundLevel): Promise<void> {
     if (level === 'off' || request.signal.aborted) return
     if (!context || !samples) {
-      // Only an explicit volume change warrants a sample after device startup.
-      audition = cue === 'level' ? level : undefined
+      // Entry may wait briefly for the audio device, but only while the
+      // picture is still opening. Any interaction supersedes that cue.
+      pending =
+        cue === 'enter' || cue === 'level'
+          ? { cue, level, until: performance.now() + (cue === 'enter' ? entryDeadline : 900) }
+          : undefined
       return
     }
     const now = performance.now()
@@ -93,12 +112,12 @@ export function createNavigationAudio(url: string): NavigationAudio {
     const browsing = cue === 'move' || cue === 'hover' || cue === 'section'
     // Allow each 110 ms stick repeat, thin faster keyboard/wheel bursts.
     if (browsing && elapsed < 88) return
-    last = now
+    last = browsing ? now : -Infinity
     const token = ++sequence
     if (context.state === 'suspended') await context.resume()
     if (request.signal.aborted || token !== sequence || performance.now() - now > 85) return
     const start = context.currentTime
-    voice?.gain.setTargetAtTime(0, start, 0.003)
+    voice?.gain.setTargetAtTime(0, start, 0.006)
     const source = context.createBufferSource()
     source.buffer = samples
     const gain = context.createGain()

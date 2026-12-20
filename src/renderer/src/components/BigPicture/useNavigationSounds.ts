@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import url from '../../../assets/navigation.wav?url'
+import type { PicturePhase } from './transition'
 import {
   createNavigationAudio,
   nextLevel,
@@ -13,19 +14,21 @@ const setting = 'bigPicture.effects'
 
 export function useNavigationSounds(
   active: boolean,
+  phase: PicturePhase,
   musicMuted: boolean,
   hover: string
 ): { level: SoundLevel; cycle: () => void; play: (cue: Cue) => void } {
   const [level, setLevel] = useState(() => soundLevel(localStorage.getItem(setting), musicMuted))
   const player = useRef<NavigationAudio | null>(null)
-  const enabled = active && level !== 'off'
+  const audible = active && (phase === 'covering' || phase === 'open' || phase === 'hiding')
+  const enabled = audible && level !== 'off'
   const play = useCallback((cue: Cue) => player.current?.play(cue, level), [level])
 
   useLayoutEffect(() => {
     // Respect the previous music mute on upgrade. After the first real entry
     // the two controls are independent, including across restarts.
-    if (active && !localStorage.getItem(setting)) localStorage.setItem(setting, level)
-  }, [active, level])
+    if (audible && !localStorage.getItem(setting)) localStorage.setItem(setting, level)
+  }, [audible, level])
 
   useLayoutEffect(() => {
     if (!enabled) return
@@ -53,12 +56,23 @@ export function useNavigationSounds(
     }
   }, [enabled])
 
+  const previousPhase = useRef<PicturePhase>('desktop')
+  useLayoutEffect(() => {
+    // Only real transitions get a cue. Focus changes, game returns and the
+    // hidden idle preview must never sound like a fresh entry.
+    const previous = previousPhase.current
+    previousPhase.current = phase
+    if (previous === phase || !enabled) return
+    if (phase === 'covering') play('enter')
+    else if (phase === 'hiding') play('exit')
+  }, [phase, enabled, play])
+
   useEffect(() => {
-    if (!enabled || !hover) return
+    if (!enabled || !hover || phase !== 'open') return
     // Ignore the tiles a pointer simply crosses en route to another game.
     const timer = window.setTimeout(() => play('hover'), 75)
     return () => window.clearTimeout(timer)
-  }, [enabled, hover, play])
+  }, [enabled, hover, play, phase])
 
   const previous = useRef(level)
   useLayoutEffect(() => {

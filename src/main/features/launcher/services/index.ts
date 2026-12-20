@@ -4,6 +4,7 @@ import log from 'electron-log/main.js'
 import { ConfigDBManager, GameDBManager } from '~/core/database'
 import { eventBus } from '~/core/events'
 import { hasGameSession } from '~/features/monitor'
+import { isBigPictureWindow } from '~/features/system/services/bigPictureWindow'
 import { ipcManager } from '~/core/ipc'
 import { delay } from '~/utils'
 import { fileLauncher, scriptLauncher, urlLauncher } from './launcher'
@@ -25,6 +26,9 @@ export async function launcher(gameId: string): Promise<void> {
   try {
     const mode = await GameDBManager.getGameLocalValue(gameId, 'launcher.mode')
     const mainWindow = BrowserWindow.getAllWindows()[0]
+    // The full-screen illustration stays behind the game, including splash
+    // screens and the gap before a windowed game is scaled. Never put it on top.
+    const fromBigPicture = mainWindow && isBigPictureWindow(mainWindow)
     const hideWindowAfterGameStart = await ConfigDBManager.getConfigValue(
       'general.hideWindowAfterGameStart'
     )
@@ -36,10 +40,11 @@ export async function launcher(gameId: string): Promise<void> {
     } else if (mode === 'script') {
       await scriptLauncher(gameId)
     }
-    if (hideWindowAfterGameStart && mainWindow) {
+    if (hideWindowAfterGameStart && mainWindow && !fromBigPicture) {
       await delay(1000) // Delay to improve user experience
       // A short-lived game may have already exited and restored the window.
-      if (hasGameSession(gameId) && !mainWindow.isDestroyed()) mainWindow.hide()
+      if (hasGameSession(gameId) && !mainWindow.isDestroyed() && !isBigPictureWindow(mainWindow))
+        mainWindow.hide()
     }
     // Emit event after launching the game
     eventBus.emit(
