@@ -36,6 +36,8 @@ import {
 } from './services'
 
 export function setupSystemIPC(): void {
+  ipcManager.handle('window:is-visible', () => mainWindow.isVisible() && !mainWindow.isMinimized())
+
   ipcManager.handle('window:big-picture', (_, enabled: boolean) => {
     setBigPictureWindow(mainWindow, enabled)
   })

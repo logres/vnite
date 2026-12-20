@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ipcManager } from '~/app/ipc'
 import { useBackupStore } from '~/stores/utils'
-import { requestPhase, type PicturePhase } from './transition'
+import { frameAnchor, requestPhase, type PicturePhase } from './transition'
 
 // A hidden or minimized Electron window can suspend animation frames. Never
 // leave the desktop inert indefinitely while waiting for the compositor.
@@ -24,8 +24,18 @@ function afterPaint(frames: number, budget: number): Promise<void> {
   })
 }
 
-// The opaque layer is the only barrier to resizing. Artwork, logo and controls
-// can keep moving independently. Reduced motion has no transition to wait for.
+function frameScene(node: HTMLElement): void {
+  const display = window.screen as Screen & { availLeft?: number; availTop?: number }
+  const x = frameAnchor(display.width, innerWidth, window.screenX - (display.availLeft ?? 0))
+  const y = frameAnchor(display.height, innerHeight, window.screenY - (display.availTop ?? 0))
+  node.style.setProperty('--bp-screen-w', display.width + 'px')
+  node.style.setProperty('--bp-screen-h', display.height + 'px')
+  node.style.setProperty('--bp-x', String(x))
+  node.style.setProperty('--bp-y', String(y))
+}
+
+// Wait only for the current fade, including a partial reversal. Leave a bounded
+// fallback for hidden windows where Chromium may stop advancing the timeline.
 async function finishOpacity(node: Element): Promise<void> {
   const fade = node
     .getAnimations()
@@ -33,12 +43,13 @@ async function finishOpacity(node: Element): Promise<void> {
       (animation) =>
         animation instanceof CSSTransition && animation.transitionProperty === 'opacity'
     )
-  if (!fade) return
+  if (!fade || document.hidden) return
+  const duration = Number(fade.effect?.getComputedTiming().endTime) || 0
   let timer = 0
   await Promise.race([
     fade.finished.catch(() => {}),
     new Promise<void>((resolve) => {
-      timer = window.setTimeout(resolve, 350)
+      timer = window.setTimeout(resolve, Math.min(duration + 100, 1500))
     })
   ])
   window.clearTimeout(timer)
@@ -77,7 +88,7 @@ export function usePictureTransition(): {
     const surface = panel.current
     if (!surface || phase === 'open' || phase === 'desktop') return
     let cancelled = false
-    // Fade over the desktop on entry and over the artwork on exit.
+    if (phase === 'covering') frameScene(surface)
     async function change(node: HTMLElement): Promise<void> {
       const entering = phase === 'covering'
       const motion = phase === 'hiding' ? node.querySelector('.bp-veil') : node

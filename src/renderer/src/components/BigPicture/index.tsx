@@ -17,6 +17,7 @@ import {
 } from '~/stores/game'
 import { useGamePathStore } from '~/stores/game/gamePathStore'
 import { usePictureTransition } from './usePictureTransition'
+import { useIdlePreview } from './useIdlePreview'
 import { startGame } from '~/utils'
 import {
   buildShelves,
@@ -41,6 +42,13 @@ type Handler = (action: Exclude<BigPictureAction, 'menu'>) => boolean
 export function BigPictureButton(): React.JSX.Element {
   const { t } = useTranslation('game')
   const { panel, phase, mounted, toggle, close } = usePictureTransition()
+  const desktopGame =
+    useMatch({
+      from: '/library/games/$gameId/$groupId',
+      shouldThrow: false,
+      select: (match) => match.params.gameId
+    }) ?? ''
+  const prepared = useIdlePreview(mounted, desktopGame)
   const handler = useRef<Handler | null>(null)
   const connected = useController(mounted, (action) => {
     if (action === 'menu') toggle()
@@ -62,9 +70,10 @@ export function BigPictureButton(): React.JSX.Element {
       >
         <span className="icon-[mdi--gamepad-variant-outline] w-5 h-5" />
       </Button>
-      {mounted &&
+      {(mounted || prepared) &&
         createPortal(
           <BigPicture
+            desktopGame={desktopGame}
             panel={panel}
             phase={phase}
             handler={handler}
@@ -98,12 +107,14 @@ function Clock(): React.JSX.Element {
 }
 
 function BigPicture({
+  desktopGame,
   phase,
   panel,
   handler,
   connected,
   close
 }: {
+  desktopGame: string
   phase: PicturePhase
   panel: React.RefObject<HTMLDivElement | null>
   handler: React.MutableRefObject<Handler | null>
@@ -119,12 +130,8 @@ function BigPicture({
   const [privacy] = useConfigState('appearances.nsfwBlurLevel')
   // Enter on the same game without navigating the desktop underneath. resolveFocus
   // falls back to the first playable tile for hidden, missing or non-local games.
-  const desktopGame = useMatch({
-    from: '/library/games/$gameId/$groupId',
-    shouldThrow: false,
-    select: (match) => match.params.gameId
-  })
-  const [focus, setFocus] = useState<Focus>({ id: desktopGame ?? '' })
+  const idle = phase === 'desktop'
+  const [focus, setFocus] = useState<Focus>({ id: desktopGame })
   const collections = useGameCollectionStore((s) => s.documents)
   const [poster, setPoster] = useState(
     () => localStorage.getItem('bigPicture.fullBleedView') === 'poster'
@@ -193,6 +200,7 @@ function BigPicture({
     panel.current?.focus({ preventScroll: true })
   }
   useLayoutEffect(() => {
+    if (idle) return
     const previous = document.activeElement
     const root = document.getElementById('root')!
     const inert = root.inert
@@ -202,11 +210,11 @@ function BigPicture({
       root.inert = inert
       if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
     }
-  }, [])
+  }, [idle])
   useLayoutEffect(() => {
     // Sorting by last run time can move the active tile while a game is open.
-    if (id !== focus.id) setFocus((prev) => ({ ...prev, id }))
-  }, [id, focus.id])
+    if (!idle && id !== focus.id) setFocus((prev) => ({ ...prev, id }))
+  }, [id, focus.id, idle])
 
   async function launch(): Promise<void> {
     if (!id || launching.current || useRunningGames.getState().runningGames.includes(id)) return
@@ -255,6 +263,7 @@ function BigPicture({
     return false
   }
   useLayoutEffect(() => {
+    if (idle) return
     handler.current = handle
     return () => {
       handler.current = null
@@ -324,10 +333,12 @@ function BigPicture({
   return (
     <div
       ref={panel}
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('bigPicture.open')}
-      className="bp"
+      hidden={idle}
+      inert={idle}
+      role={idle ? undefined : 'dialog'}
+      aria-modal={idle ? undefined : true}
+      aria-label={idle ? undefined : t('bigPicture.open')}
+      className={idle ? 'bp-preload' : 'bp'}
       data-phase={phase}
       tabIndex={-1}
       data-empty={!id}
@@ -350,20 +361,23 @@ function BigPicture({
         if (library && pages > 1) changePage(e.deltaY > 0 ? 1 : -1)
       }}
     >
-      {id && !hideArt(id) && (
-        <Backdrop
-          id={id}
-          poster={showPoster}
-          grid={library && !compact}
-          active={phase === 'open'}
-        />
-      )}
+      <div className="bp-scene" aria-hidden="true">
+        {id && !hideArt(id) && (
+          <Backdrop
+            id={id}
+            poster={showPoster}
+            grid={library && !compact}
+            active={phase === 'open'}
+          />
+        )}
+        <div className="bp-shade" />
+        <div className="bp-veil" />
+      </div>
       {phase === 'open' &&
         [...warmIds].map((key) => <WarmArtwork key={key} id={key} poster={showPoster} />)}
-      <div className="bp-shade" />
       <div className="bp-chrome" inert={clean || phase !== 'open'}>
         <header className="bp-top">
-          {previewId && !hideArt(previewId) && (
+          {!idle && previewId && !hideArt(previewId) && (
             <ThemePreview
               id={previewId}
               muted={muted}
@@ -399,7 +413,7 @@ function BigPicture({
                   <span className="icon-[mdi--view-grid-outline]" />
                 </button>
               )}
-              <Clock />
+              {!idle && <Clock />}
             </>
           )}
         </header>
@@ -480,9 +494,6 @@ function BigPicture({
             </section>
           )
         )}
-      </div>
-      <div className="bp-veil" aria-hidden="true">
-        <span className="bp-monogram" />
       </div>
     </div>
   )

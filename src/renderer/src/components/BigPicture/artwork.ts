@@ -67,7 +67,8 @@ export function sampleArtwork(img: HTMLImageElement, grid: boolean): string | nu
   if (!detailCache.has(img)) detailCache.set(img, measureDetail(img))
   const detail = detailCache.get(img)
   if (!detail) return null
-  const aspect = img.naturalWidth / img.naturalHeight / (innerWidth / innerHeight)
+  // Desktop preloading and native fullscreen must use the same crop.
+  const aspect = img.naturalWidth / img.naturalHeight / (screen.width / screen.height)
   const x = cropPosition(detail.columns, 1 / aspect, grid ? 0.28 : 0.55)
   const y = cropPosition(detail.rows, aspect, 0.4)
   return x + '% ' + y + '%'

@@ -138,6 +138,21 @@ function createWindow(): void {
     ipcManager.send('window:unmaximized')
   })
 
+  // Chromium's document.visibilityState can stay "visible" when a window is
+  // initially launched to the tray or kept awake by a debugging session.
+  const visibility = (): void => {
+    if (mainWindow.isDestroyed()) return
+    ipcManager.sendTo(
+      mainWindow.webContents,
+      'window:visibility-changed',
+      mainWindow.isVisible() && !mainWindow.isMinimized()
+    )
+  }
+  mainWindow.on('show', visibility)
+  mainWindow.on('hide', visibility)
+  mainWindow.on('restore', visibility)
+  mainWindow.on('minimize', visibility)
+
   mainWindow.once('ready-to-show', () => {
     const isHidden = process.argv.includes('--hidden')
     if (!isHidden) {

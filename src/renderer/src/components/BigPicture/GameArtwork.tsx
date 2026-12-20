@@ -118,7 +118,7 @@ function FullArtwork({
         <img
           key={source.url}
           ref={image}
-          src={source.url + (tile ? '' : '&bp=preview')}
+          src={source.url + (tile ? '&bp=tile' : '&bp=preview')}
           alt=""
           decoding="async"
           draggable={false}
