@@ -2,7 +2,7 @@ appId: io.github.logres.vnite
 productName: Vnite
 extraMetadata:
   # Fork release number (YY.MM.sequence). package.json tracks upstream migrations.
-  version: 26.12.2
+  version: 26.12.3
 
 directories:
   buildResources: build

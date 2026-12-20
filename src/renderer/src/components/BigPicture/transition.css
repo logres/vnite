@@ -1,0 +1,145 @@
+/* Keep one uninterrupted surface over both layouts while Electron resizes. */
+.bp-veil {
+  position: absolute;
+  inset: 0;
+  /* Do not let pointer presses fall through to a yet-invisible launch button. */
+  pointer-events: auto;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse 42% 62% at 50% 49%, #4160a4, transparent 96%),
+    radial-gradient(ellipse 90% 100% at 50% 112%, #243461, transparent 85%), #080f24;
+}
+.bp-monogram {
+  width: clamp(56px, 8vmin, 148px);
+  aspect-ratio: 514 / 600;
+  /* The two strokes follow the V in resources/icon.png. */
+  clip-path: polygon(0 0, 18% 0, 50.3% 87%, 83% 0, 100% 0, 60.3% 100%, 38.7% 100%);
+  background: linear-gradient(115deg, #bbdeff, white 41%, #f4f9ff 72%, #b8ccff);
+}
+.bp[data-phase='open'] .bp-veil {
+  opacity: 0;
+  visibility: hidden;
+}
+.bp:not([data-phase='open']) .bp-chrome {
+  opacity: 0;
+}
+.bp[data-phase='revealing'] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-veil {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bp {
+    --bp-settle: cubic-bezier(0.17, 0.78, 0.22, 1);
+    transition: opacity 165ms ease-out;
+  }
+  .bp[data-phase='revealing'] {
+    transition: opacity 145ms ease-in-out;
+  }
+  .bp-veil {
+    transition: opacity 185ms ease-in-out;
+  }
+  /* Prepare the fade during entry, then release the fullscreen layer. */
+  .bp[data-phase='covering'] .bp-veil {
+    will-change: opacity;
+  }
+  /* Paired shafts of light converge on the mark and part to reveal the illustration.
+     The gradients are fixed. Only transform and opacity change during the reveal. */
+  .bp-veil::before,
+  .bp-veil::after {
+    content: '';
+    position: absolute;
+    width: 44vmin;
+    height: 100%;
+    right: 50%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      #6286ff22 38%,
+      #70aaff55 68%,
+      #c5eaff88 69%,
+      #6386ff12 69.3%,
+      #94ccff2e 91%,
+      #e3f6ff96 99.8%,
+      transparent
+    );
+    mask-image: linear-gradient(#0003, #000 28%, transparent 57%);
+    transform: scaleX(var(--wing, 1)) translateX(-4%) skewX(18.4deg);
+    transition: transform 195ms var(--bp-settle);
+  }
+  .bp-veil::after {
+    left: 50%;
+    --wing: -1;
+  }
+  .bp-monogram {
+    transition: transform 195ms var(--bp-settle);
+  }
+  .bp[data-phase='open'] .bp-veil {
+    transition:
+      opacity 260ms 30ms ease-in-out,
+      visibility 0s 290ms;
+  }
+  .bp[data-phase='open'] .bp-monogram {
+    opacity: 0;
+    transform: scale(1.23);
+    transition:
+      transform 260ms 15ms ease-in,
+      opacity 155ms 50ms ease-in;
+  }
+  .bp[data-phase='open'] .bp-veil::before,
+  .bp[data-phase='open'] .bp-veil::after {
+    transform: scaleX(var(--wing, 1)) translateX(-90%) skewX(18.4deg);
+    transition: transform 360ms 15ms cubic-bezier(0.5, 0, 0.28, 1);
+  }
+  .bp[data-phase='revealing'] .bp-monogram {
+    transform: scale(0.77);
+    transition: transform 160ms ease-in;
+  }
+  @starting-style {
+    .bp[data-phase='covering'] {
+      opacity: 0;
+    }
+    .bp[data-phase='covering'] .bp-monogram {
+      transform: scale(0.72);
+    }
+    .bp[data-phase='covering'] .bp-veil::before,
+    .bp[data-phase='covering'] .bp-veil::after {
+      transform: scaleX(var(--wing, 1)) translateX(-42%) skewX(18.4deg);
+    }
+  }
+  .bp:not([data-phase='open']) .bp-art {
+    transform: scale(1.045);
+    transition: transform 215ms ease-in;
+  }
+  .bp[data-phase='open'] .bp-art {
+    transition: transform 590ms 55ms var(--bp-settle);
+  }
+  .bp:not([data-phase='open']) .bp-chrome {
+    transition: opacity 120ms ease-in;
+  }
+  .bp[data-phase='open'] .bp-chrome {
+    transition: opacity 225ms 95ms ease-out;
+  }
+  .bp:not([data-phase='open']) .bp-info {
+    transform: translateY(2vh);
+    transition: transform 170ms ease-in;
+  }
+  .bp[data-phase='open'] .bp-info {
+    transition:
+      transform 310ms 115ms var(--bp-settle),
+      bottom 180ms;
+  }
+  .bp:not([data-phase='open']) .bp-shelf {
+    transform: translateY(4vh);
+    transition: transform 185ms ease-in;
+  }
+  .bp[data-phase='open'] .bp-shelf {
+    transition: transform 365ms 145ms var(--bp-settle);
+  }
+}

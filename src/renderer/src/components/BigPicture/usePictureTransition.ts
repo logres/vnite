@@ -3,8 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ipcManager } from '~/app/ipc'
 import { useBackupStore } from '~/stores/utils'
-
-export type PicturePhase = 'desktop' | 'covering' | 'open' | 'hiding' | 'revealing'
+import { requestPhase, type PicturePhase } from './transition'
 
 // A hidden or minimized Electron window can suspend animation frames. Never
 // leave the desktop inert indefinitely while waiting for the compositor.
@@ -25,14 +24,21 @@ function afterPaint(frames: number, budget: number): Promise<void> {
   })
 }
 
-async function finishMotion(node: Element): Promise<void> {
-  const animations = node.getAnimations().filter((a) => a instanceof CSSAnimation)
-  if (!animations.length) return
+// The opaque layer is the only barrier to resizing. Artwork, logo and controls
+// can keep moving independently. Reduced motion has no transition to wait for.
+async function finishOpacity(node: Element): Promise<void> {
+  const fade = node
+    .getAnimations()
+    .find(
+      (animation) =>
+        animation instanceof CSSTransition && animation.transitionProperty === 'opacity'
+    )
+  if (!fade) return
   let timer = 0
   await Promise.race([
-    Promise.allSettled(animations.map((a) => a.finished)),
+    fade.finished.catch(() => {}),
     new Promise<void>((resolve) => {
-      timer = window.setTimeout(resolve, 250)
+      timer = window.setTimeout(resolve, 350)
     })
   ])
   window.clearTimeout(timer)
@@ -49,13 +55,13 @@ export function usePictureTransition(): {
   const [phase, setPhase] = useState<PicturePhase>('desktop')
   const panel = useRef<HTMLDivElement>(null)
   const wanted = useRef(false)
+  const resizing = useRef(false)
   const mounted = phase !== 'desktop'
 
   function request(enable: boolean): void {
     if (enable && useBackupStore.getState().isBackingUp) return
     wanted.current = enable
-    if (phase === 'desktop' && enable) setPhase('covering')
-    if (phase === 'open' && !enable) setPhase('hiding')
+    if (!resizing.current) setPhase((current) => requestPhase(current, enable))
   }
 
   useEffect(
@@ -71,34 +77,32 @@ export function usePictureTransition(): {
     const surface = panel.current
     if (!surface || phase === 'open' || phase === 'desktop') return
     let cancelled = false
-    // Let the artwork cover the old layout before changing the native window.
-    // Hide controls during both resizes so they never jump between two layouts.
+    // Fade over the desktop on entry and over the artwork on exit.
     async function change(node: HTMLElement): Promise<void> {
       const entering = phase === 'covering'
-      const motion = phase === 'hiding' ? node.querySelector('.bp-chrome') : node
-      if (motion) await finishMotion(motion)
+      const motion = phase === 'hiding' ? node.querySelector('.bp-veil') : node
+      if (motion) await finishOpacity(motion)
       if (cancelled) return
       if (phase === 'revealing') {
         setPhase(wanted.current ? 'covering' : 'desktop')
         return
       }
-      if (wanted.current !== entering) {
-        setPhase(entering ? 'revealing' : 'open')
-        return
-      }
       await afterPaint(1, 48)
       if (cancelled) return
+      resizing.current = true
       try {
         await ipcManager.invoke('window:big-picture', entering)
+        // The IPC reply can precede Chromium's resize and layout passes.
+        await afterPaint(2, 80)
       } catch {
         if (cancelled) return
         wanted.current = !entering
         setPhase(entering ? 'revealing' : 'open')
         toast.error(t('bigPicture.windowError'))
         return
+      } finally {
+        resizing.current = false
       }
-      // The IPC reply can precede Chromium's resize and layout passes.
-      await afterPaint(2, 80)
       if (cancelled) return
       if (entering) setPhase(wanted.current ? 'open' : 'hiding')
       else setPhase(wanted.current ? 'covering' : 'revealing')

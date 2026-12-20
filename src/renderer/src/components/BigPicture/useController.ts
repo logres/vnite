@@ -59,7 +59,11 @@ export function useController(
         otherModal()
       )
         return
-      if (action === 'confirm' && (event.target as HTMLElement)?.closest('.bp button')) {
+      if (
+        action === 'confirm' &&
+        event.target instanceof Element &&
+        event.target.closest('.bp button')
+      ) {
         if (event.repeat) event.preventDefault()
         return
       }

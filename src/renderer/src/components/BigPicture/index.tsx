@@ -1,4 +1,5 @@
 import { NSFWBlurLevel } from '@appTypes/models'
+import { useMatch } from '@tanstack/react-router'
 import { Button } from '@ui/button'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -15,7 +16,7 @@ import {
   useVisibleGameIds
 } from '~/stores/game'
 import { useGamePathStore } from '~/stores/game/gamePathStore'
-import { usePictureTransition, type PicturePhase } from './usePictureTransition'
+import { usePictureTransition } from './usePictureTransition'
 import { startGame } from '~/utils'
 import {
   buildShelves,
@@ -27,11 +28,13 @@ import {
   type Move
 } from './navigation'
 import type { BigPictureAction } from './input'
+import { acceptsAction, type PicturePhase } from './transition'
 import { useController } from './useController'
 import { Backdrop, GameArtwork, WarmArtwork } from './GameArtwork'
 import { ThemePreview } from './ThemePreview'
 import { useShelfMotion } from './useShelfMotion'
 import './style.css'
+import './transition.css'
 
 type Handler = (action: Exclude<BigPictureAction, 'menu'>) => boolean
 
@@ -41,7 +44,7 @@ export function BigPictureButton(): React.JSX.Element {
   const handler = useRef<Handler | null>(null)
   const connected = useController(mounted, (action) => {
     if (action === 'menu') toggle()
-    else if (phase === 'open') return handler.current?.(action) ?? false
+    else if (acceptsAction(phase, action)) return handler.current?.(action) ?? false
     else if (action === 'escape' || action === 'back') close()
     return true
   })
@@ -114,7 +117,14 @@ function BigPicture({
   const paths = useGamePathStore((s) => s.paths)
   const [sort] = useConfigState('game.showcase.sort')
   const [privacy] = useConfigState('appearances.nsfwBlurLevel')
-  const [focus, setFocus] = useState<Focus>({ id: '' })
+  // Enter on the same game without navigating the desktop underneath. resolveFocus
+  // falls back to the first playable tile for hidden, missing or non-local games.
+  const desktopGame = useMatch({
+    from: '/library/games/$gameId/$groupId',
+    shouldThrow: false,
+    select: (match) => match.params.gameId
+  })
+  const [focus, setFocus] = useState<Focus>({ id: desktopGame ?? '' })
   const collections = useGameCollectionStore((s) => s.documents)
   const [poster, setPoster] = useState(
     () => localStorage.getItem('bigPicture.fullBleedView') === 'poster'
@@ -146,7 +156,7 @@ function BigPicture({
   }, [collections, ids, meta, paths, sort, t])
   const { id, shelf, index } = resolveFocus(focus, shelves)
   const library = !!focus.library
-  const strip = useShelfMotion(id, library)
+  const strip = useShelfMotion(id, library || phase !== 'open')
   const compact = library && shelf.ids.length <= columns
   const running = useRunningGames((s) => s.runningGames.includes(id))
   const page = Math.floor(index / pageSize)
@@ -332,17 +342,24 @@ function BigPicture({
       }}
       onContextMenu={(e) => {
         e.preventDefault()
-        handle('back')
+        if (phase === 'open') handle('back')
+        else close()
       }}
       onWheel={(e) => {
-        if (!e.deltaY || pending) return
+        if (phase !== 'open' || !e.deltaY || pending) return
         if (library && pages > 1) changePage(e.deltaY > 0 ? 1 : -1)
       }}
     >
-      {id && !hideArt(id) && <Backdrop id={id} poster={showPoster} grid={library && !compact} />}
-      {[...warmIds].map((key) => (
-        <WarmArtwork key={key} id={key} poster={showPoster} />
-      ))}
+      {id && !hideArt(id) && (
+        <Backdrop
+          id={id}
+          poster={showPoster}
+          grid={library && !compact}
+          active={phase === 'open'}
+        />
+      )}
+      {phase === 'open' &&
+        [...warmIds].map((key) => <WarmArtwork key={key} id={key} poster={showPoster} />)}
       <div className="bp-shade" />
       <div className="bp-chrome" inert={clean || phase !== 'open'}>
         <header className="bp-top">
@@ -463,6 +480,9 @@ function BigPicture({
             </section>
           )
         )}
+      </div>
+      <div className="bp-veil" aria-hidden="true">
+        <span className="bp-monogram" />
       </div>
     </div>
   )

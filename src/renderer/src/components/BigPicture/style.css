@@ -12,7 +12,7 @@
   user-select: none;
   outline: none;
   color: white;
-  text-shadow: 0 0.14em 0.7em #06101e85;
+  text-shadow: 0 0.14em min(0.5em, 12px) #06101e85;
   background: var(--bp-background);
   -webkit-app-region: no-drag;
 }
@@ -93,7 +93,7 @@
 .bp-shade {
   background:
     linear-gradient(0deg, #020915f7, #05112c93 22%, transparent 51%),
-    linear-gradient(180deg, #07132e50, transparent 17%),
+    linear-gradient(180deg, #07132e70, transparent 19%),
     linear-gradient(62deg, #03102966, transparent 41%);
 }
 .bp-shade,
@@ -132,7 +132,6 @@
 }
 .bp-top button {
   gap: 0.54em;
-  filter: drop-shadow(0 1px 4px #05112257);
 }
 .bp-top button > span:last-child {
   width: 1.55em;
@@ -220,7 +219,7 @@
   overflow: hidden;
   border-radius: calc(0.48 * var(--u));
   flex: none;
-  box-shadow: 0 0.3em 1.4em #040c2044;
+  box-shadow: 0 0.25em 0.65em #040c2044;
   outline-offset: calc(0.2 * var(--u));
   background: #0d2038;
   transition:
@@ -422,36 +421,6 @@
   }
   .bp-pages {
     right: 0;
-  }
-}
-/* Keep the backdrop opaque across the native resize in either direction. */
-.bp[data-phase='covering'] {
-  animation: bp-enter 110ms ease-out both;
-}
-.bp[data-phase='covering'] .bp-chrome,
-.bp[data-phase='revealing'] .bp-chrome {
-  visibility: hidden;
-  opacity: 0;
-}
-.bp[data-phase='open']:not([data-clean='true']) .bp-chrome {
-  animation: bp-controls-in 165ms cubic-bezier(0.2, 0.7, 0.25, 1) backwards;
-}
-.bp[data-phase='hiding']:not([data-clean='true']) .bp-chrome {
-  animation: bp-enter 90ms ease-in reverse both;
-}
-.bp[data-phase='revealing'] {
-  animation: bp-enter 125ms ease-in-out reverse both;
-}
-.bp:not([data-phase='open']) .bp-chrome {
-  transition: none;
-}
-.bp[data-phase='covering'] .bp-art-layer[data-state='visible'] {
-  animation: bp-enter 85ms ease-out backwards;
-}
-@keyframes bp-controls-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.65vh);
   }
 }
 @media (prefers-reduced-motion: reduce) {

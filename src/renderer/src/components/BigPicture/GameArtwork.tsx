@@ -209,11 +209,13 @@ const loadDeadline = 2400
 export function Backdrop({
   id,
   poster,
-  grid
+  grid,
+  active
 }: {
   id: string
   poster: boolean
   grid: boolean
+  active: boolean
 }): React.JSX.Element {
   const selection = createFrame(id, poster)
   const latestKey = useRef(selection.key)
@@ -286,7 +288,7 @@ export function Backdrop({
               id={frame.id}
               mode={frame.poster ? 'poster' : 'scenery'}
               grid={grid}
-              active={frame === current}
+              active={active && frame === current}
               onSettled={() => show(frame)}
             />
           </div>
