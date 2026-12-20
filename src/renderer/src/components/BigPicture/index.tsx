@@ -17,7 +17,7 @@ import {
 } from '~/stores/game'
 import { useGamePathStore } from '~/stores/game/gamePathStore'
 import { usePictureTransition } from './usePictureTransition'
-import { useIdlePreview } from './useIdlePreview'
+import { useIdlePreview, useWindowVisible } from './useIdlePreview'
 import { startGame } from '~/utils'
 import {
   buildShelves,
@@ -50,7 +50,8 @@ export function BigPictureButton(): React.JSX.Element {
       shouldThrow: false,
       select: (match) => match.params.gameId
     }) ?? ''
-  const prepared = useIdlePreview(mounted, desktopGame)
+  const windowVisible = useWindowVisible()
+  const prepared = useIdlePreview(windowVisible && !mounted, desktopGame)
   const handler = useRef<Handler | null>(null)
   const connected = useController(mounted, (action) => {
     if (action === 'menu') toggle()
@@ -76,6 +77,7 @@ export function BigPictureButton(): React.JSX.Element {
         createPortal(
           <BigPicture
             desktopGame={desktopGame}
+            windowVisible={windowVisible}
             panel={panel}
             phase={phase}
             handler={handler}
@@ -110,6 +112,7 @@ function Clock(): React.JSX.Element {
 
 function BigPicture({
   desktopGame,
+  windowVisible,
   phase,
   panel,
   handler,
@@ -117,6 +120,7 @@ function BigPicture({
   close
 }: {
   desktopGame: string
+  windowVisible: boolean
   phase: PicturePhase
   panel: React.RefObject<HTMLDivElement | null>
   handler: React.MutableRefObject<Handler | null>
@@ -174,8 +178,9 @@ function BigPicture({
     ? shelf.ids.slice(page * pageSize, (page + 1) * pageSize)
     : shelf.ids.slice(0, columns).map((_, i) => shelf.ids[(index + i) % shelf.ids.length])
   const previewId = !clean && hover && visible.includes(hover) ? hover : id
+  const audioAvailable = windowVisible && !anyRunning
   const sounds = useNavigationSounds(
-    (phase === 'open' || phase === 'covering') && !anyRunning,
+    audioAvailable && (phase === 'open' || phase === 'covering'),
     muted,
     previewId !== id && !pending ? previewId : ''
   )
@@ -430,7 +435,7 @@ function BigPicture({
               id={previewId}
               muted={muted}
               toggle={toggleMusic}
-              suspended={phase === 'covering' || pending || anyRunning}
+              suspended={!audioAvailable || phase === 'covering' || pending}
               leaving={phase === 'hiding' || phase === 'revealing'}
               grid={library}
             />

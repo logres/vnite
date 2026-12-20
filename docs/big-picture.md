@@ -37,7 +37,7 @@ The local [stereo audio bank](../src/renderer/assets/navigation.wav) uses four s
 
 On Node 24, run `node --test tests/*.test.mjs`. Run `pnpm typecheck` after building the native module.
 
-With music and effects enabled, start on the desktop and wait for the hidden preview. Check that it stays silent. Enter Big Picture and exit while a track is playing. Refocus the desktop and wait past the 1.6-second preview delay. Neither music nor effects should resume.
+With music and effects enabled, start on the desktop and wait for the hidden preview. Check that it stays silent. Minimize or hide Big Picture while a track is playing. Both the music and the effects output should stop even if Chromium reports a visible page. Restore the window, let music resume and exit Big Picture. Refocus the desktop and wait past the 1.6-second preview delay. Neither music nor effects should resume.
 
 With music muted and effects enabled, hold a direction, change groups, confirm a tile and back out. Compare the two sound levels. Check that rapidly crossing tiles, moving over the same tile and navigating a single-item row produce no extra ticks. Leave and reopen the view, then verify that the two sound settings persist. Test with the device unavailable and make sure the first fullscreen frame still appears promptly.
 
