@@ -5,13 +5,21 @@ import { getGameLocalStore, getGameStore } from '~/stores/game'
 import { createMenuMusic } from './menuMusic'
 import { themeSource } from './themeSource'
 
-type Props = { id: string; muted: boolean; toggle: () => void; suspended: boolean; grid: boolean }
+type Props = {
+  id: string
+  muted: boolean
+  toggle: () => void
+  suspended: boolean
+  leaving: boolean
+  grid: boolean
+}
 
 export function ThemePreview({
   id,
   muted,
   toggle,
   suspended,
+  leaving,
   grid
 }: Props): React.JSX.Element | null {
   const { t } = useTranslation('game')
@@ -23,13 +31,14 @@ export function ThemePreview({
   const source = themeSource(file)
   const [playing, setPlaying] = useState<'menu' | 'game'>()
   const [player] = useState(() => createMenuMusic(menuUrl, setPlaying))
-  const allowed = !muted && !suspended
+  const allowed = !muted && !suspended && !leaving
   const selection = useRef({ allowed, source })
 
   useLayoutEffect(() => {
     selection.current = { allowed, source }
-    player.setSelection(allowed && !document.hidden && document.hasFocus(), source)
-  }, [allowed, source, player])
+    if (leaving && !muted && !suspended) player.leave()
+    else player.setSelection(allowed && !document.hidden && document.hasFocus(), source)
+  }, [allowed, source, player, leaving, muted, suspended])
 
   useEffect(() => {
     function refresh(): void {

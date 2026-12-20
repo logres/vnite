@@ -223,7 +223,9 @@
   box-shadow: 0 0.3em 1.4em #040c2044;
   outline-offset: calc(0.2 * var(--u));
   background: #0d2038;
-  transition: opacity 0.16s ease-out, transform 0.19s cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition:
+    opacity 0.16s ease-out,
+    transform 0.19s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .bp-tile img.bp-image {
   object-position: 50% 28% !important;
@@ -238,7 +240,7 @@
   visibility: hidden;
 }
 .bp-shelf .bp-tile {
-  transform-origin:left bottom;
+  transform-origin: left bottom;
   width: calc(6.55 * var(--u));
   aspect-ratio: 334/480;
 }
@@ -422,7 +424,38 @@
     right: 0;
   }
 }
+/* Keep the backdrop opaque across the native resize in either direction. */
+.bp[data-phase='covering'] {
+  animation: bp-enter 110ms ease-out both;
+}
+.bp[data-phase='covering'] .bp-chrome,
+.bp[data-phase='revealing'] .bp-chrome {
+  visibility: hidden;
+  opacity: 0;
+}
+.bp[data-phase='open']:not([data-clean='true']) .bp-chrome {
+  animation: bp-controls-in 165ms cubic-bezier(0.2, 0.7, 0.25, 1) backwards;
+}
+.bp[data-phase='hiding']:not([data-clean='true']) .bp-chrome {
+  animation: bp-enter 90ms ease-in reverse both;
+}
+.bp[data-phase='revealing'] {
+  animation: bp-enter 125ms ease-in-out reverse both;
+}
+.bp:not([data-phase='open']) .bp-chrome {
+  transition: none;
+}
+.bp[data-phase='covering'] .bp-art-layer[data-state='visible'] {
+  animation: bp-enter 85ms ease-out backwards;
+}
+@keyframes bp-controls-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.65vh);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .bp[data-phase],
   .bp *,
   .bp-art-layer[data-state='entering'],
   .bp .bp-tile,

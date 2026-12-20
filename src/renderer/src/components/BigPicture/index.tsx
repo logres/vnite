@@ -15,7 +15,7 @@ import {
   useVisibleGameIds
 } from '~/stores/game'
 import { useGamePathStore } from '~/stores/game/gamePathStore'
-import { useBackupStore } from '~/stores/utils'
+import { usePictureTransition, type PicturePhase } from './usePictureTransition'
 import { startGame } from '~/utils'
 import {
   buildShelves,
@@ -37,27 +37,12 @@ type Handler = (action: Exclude<BigPictureAction, 'menu'>) => boolean
 
 export function BigPictureButton(): React.JSX.Element {
   const { t } = useTranslation('game')
-  const [open, setOpen] = useState(false)
-  const busy = useRef(false)
+  const { panel, phase, mounted, toggle, close } = usePictureTransition()
   const handler = useRef<Handler | null>(null)
-
-  async function toggle(): Promise<void> {
-    if (busy.current || useBackupStore.getState().isBackingUp) return
-    busy.current = true
-    try {
-      await ipcManager.invoke('window:big-picture', !open)
-      setOpen(!open)
-    } catch {
-      toast.error(t('bigPicture.windowError'))
-    } finally {
-      busy.current = false
-    }
-  }
-
-  useEffect(() => ipcManager.on('window:big-picture-exited', () => setOpen(false)), [])
-  const connected = useController(open, (action) => {
-    if (action === 'menu') void toggle()
-    else return handler.current?.(action) ?? false
+  const connected = useController(mounted, (action) => {
+    if (action === 'menu') toggle()
+    else if (phase === 'open') return handler.current?.(action) ?? false
+    else if (action === 'escape' || action === 'back') close()
     return true
   })
 
@@ -74,9 +59,15 @@ export function BigPictureButton(): React.JSX.Element {
       >
         <span className="icon-[mdi--gamepad-variant-outline] w-5 h-5" />
       </Button>
-      {open &&
+      {mounted &&
         createPortal(
-          <BigPicture handler={handler} connected={connected} close={toggle} />,
+          <BigPicture
+            panel={panel}
+            phase={phase}
+            handler={handler}
+            connected={connected}
+            close={close}
+          />,
           document.body
         )}
     </>
@@ -104,10 +95,14 @@ function Clock(): React.JSX.Element {
 }
 
 function BigPicture({
+  phase,
+  panel,
   handler,
   connected,
   close
 }: {
+  phase: PicturePhase
+  panel: React.RefObject<HTMLDivElement | null>
   handler: React.MutableRefObject<Handler | null>
   connected: boolean
   close: () => void
@@ -134,7 +129,6 @@ function BigPicture({
   const [clean, setClean] = useState(false)
   const [pending, setPending] = useState(false)
   const launching = useRef(false)
-  const panel = useRef<HTMLDivElement>(null)
   const shelves = useMemo(() => {
     const local = ids.filter((id) => {
       const file = meta[id]?.gamePath
@@ -324,6 +318,7 @@ function BigPicture({
       aria-modal="true"
       aria-label={t('bigPicture.open')}
       className="bp"
+      data-phase={phase}
       tabIndex={-1}
       data-empty={!id}
       data-library={library}
@@ -331,6 +326,7 @@ function BigPicture({
       data-poster={showPoster}
       data-clean={clean}
       onClick={(e) => {
+        if (phase !== 'open') return
         if (clean) setClean(false)
         else if (e.target === e.currentTarget) handle('back')
       }}
@@ -348,14 +344,15 @@ function BigPicture({
         <WarmArtwork key={key} id={key} poster={showPoster} />
       ))}
       <div className="bp-shade" />
-      <div className="bp-chrome" inert={clean}>
+      <div className="bp-chrome" inert={clean || phase !== 'open'}>
         <header className="bp-top">
           {previewId && !hideArt(previewId) && (
             <ThemePreview
               id={previewId}
               muted={muted}
               toggle={toggleMusic}
-              suspended={pending || anyRunning}
+              suspended={phase === 'covering' || pending || anyRunning}
+              leaving={phase === 'hiding' || phase === 'revealing'}
               grid={library}
             />
           )}

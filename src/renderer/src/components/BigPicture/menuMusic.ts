@@ -10,11 +10,12 @@ type Channel = {
 export function createMenuMusic(
   menuUrl: string,
   report: (track?: Track) => void
-): { setSelection: (active: boolean, url?: string) => void; stop: () => void } {
+): { setSelection: (active: boolean, url?: string) => void; leave: () => void; stop: () => void } {
   let menu: Channel | undefined
   let preview: Channel | undefined
   let fading: Channel | undefined
   let dwell: number | undefined
+  const retiring = new Set<Channel>()
   let enabled = false
   let selected: string | undefined
 
@@ -124,7 +125,31 @@ export function createMenuMusic(
       .catch(finish)
   }
 
+  // The layer stays mounted during the native resize. Fade the audible
+  // channels across it, but release immediately on blur, launch or unmount.
+  function leave(): void {
+    window.clearTimeout(dwell)
+    enabled = false
+    selected = undefined
+    for (const channel of [menu, preview, fading]) {
+      if (!channel) continue
+      window.clearTimeout(channel.timer)
+      if (channel.audio.paused || channel.audio.volume === 0) release(channel)
+      else {
+        retiring.add(channel)
+        fade(channel, 0, 160, () => {
+          retiring.delete(channel)
+          release(channel)
+        })
+      }
+    }
+    menu = preview = fading = undefined
+    report()
+  }
+
   function setSelection(active: boolean, url?: string): void {
+    for (const channel of retiring) release(channel)
+    retiring.clear()
     if (enabled === active && selected === url) return
     enabled = active
     selected = url
@@ -144,5 +169,5 @@ export function createMenuMusic(
     if (url) dwell = window.setTimeout(() => playGame(url), 1600)
     else if (!menu) dwell = window.setTimeout(playMenu, 400)
   }
-  return { setSelection, stop: (): void => setSelection(false) }
+  return { setSelection, leave, stop: (): void => setSelection(false) }
 }
