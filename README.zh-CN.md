@@ -1,3 +1,5 @@
+> **Vnite Big Picture** · [大屏分支与用户级安装说明](docs/big-picture-release.md) · [Windows 下载](https://github.com/logres/vnite/releases)
+
 <div align="center">
   <img src="https://img.timero.xyz/i/2025/07/31/688b10f8bccfc.png" width="128" height="128" alt="cover">
 

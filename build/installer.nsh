@@ -1,16 +1,24 @@
+!define VNITE_KEY "Software\Classes\vnite"
+!define VNITE_COMMAND '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
+
 !macro customInstall
-  DetailPrint "Register vnite URI Handler"
-  DeleteRegKey HKCR "vnite"
-  WriteRegStr HKCR "vnite" "" "URL:Vnite Protocol"
-  WriteRegStr HKCR "vnite" "URL Protocol" ""
-  WriteRegStr HKCR "vnite\DefaultIcon" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-  WriteRegStr HKCR "vnite\shell" "" ""
-  WriteRegStr HKCR "vnite\shell\Open" "" ""
-  WriteRegStr HKCR "vnite\shell\Open\command" "" "$\"$INSTDIR\${APP_EXECUTABLE_FILENAME}$\" $\"%1$\""
+  WriteRegStr HKCU "${VNITE_KEY}" "" "URL:Vnite Protocol"
+  WriteRegStr HKCU "${VNITE_KEY}" "URL Protocol" ""
+  WriteRegStr HKCU "${VNITE_KEY}\DefaultIcon" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}",0'
+  WriteRegStr HKCU "${VNITE_KEY}\shell\open\command" "" '${VNITE_COMMAND}'
 !macroend
 
+!macro customUnInstall
+  Push $R0
+  ReadRegStr $R0 HKCU "${VNITE_KEY}\shell\open\command" ""
+  ${If} $R0 == '${VNITE_COMMAND}'
+    DeleteRegKey HKCU "${VNITE_KEY}"
+  ${EndIf}
+  Pop $R0
+!macroend
+
+; Preserve portable databases stored beside the executable.
 !macro customRemoveFiles
-  DeleteRegKey HKCR "vnite"
   Push $R1
   Push $R2
 

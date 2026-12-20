@@ -1,5 +1,8 @@
-appId: vnite
+appId: io.github.logres.vnite
 productName: Vnite
+extraMetadata:
+  # Fork release number (YY.MM.sequence). package.json tracks upstream migrations.
+  version: 26.12.1
 
 directories:
   buildResources: build
@@ -12,6 +15,9 @@ files:
   - '!docs/*'
   - '!native/**'
   - '!patches/**'
+  - '!tests/**'
+  - '!scripts/**'
+  - '!**/.github/**'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
   - '!{.eslintignore,.eslintrc.cjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml,pnpm-workspace.yaml}'
@@ -52,9 +58,11 @@ nsis:
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
-  oneClick: false
-  perMachine: true
-  allowToChangeInstallationDirectory: true
+  oneClick: true
+  perMachine: false
+  allowElevation: false
+  packElevateHelper: false
+  deleteAppDataOnUninstall: false
   include: build/installer.nsh
 
 mac:
@@ -84,5 +92,5 @@ npmRebuild: false
 
 publish:
   provider: github
-  owner: ximu3
+  owner: logres
   repo: vnite

@@ -13,6 +13,7 @@ import {
   setupTempDirectory
 } from '~/features/system'
 import icon from '../../resources/icon.png?asset'
+import { version as upstreamVersion } from '../../package.json'
 import { ipcManager, setupIPC } from './core/ipc'
 import { nativeCleanup, setupNativeModule } from './core/native'
 import { AuthManager, handleAuthCallback } from './features/account'
@@ -175,7 +176,7 @@ protocol.registerSchemesAsPrivileged([
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(async () => {
   // Set app user model id for windows
-  electronApp.setAppUserModelId('vnite')
+  electronApp.setAppUserModelId('io.github.logres.vnite')
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.
@@ -270,7 +271,8 @@ app.whenReady().then(async () => {
   setupScraper()
 
   baseDBManager.initAllDatabases()
-  await runDatabaseMigrations(app.getVersion())
+  // Migration ranges refer to upstream Vnite versions, not our Windows release numbers.
+  await runDatabaseMigrations(upstreamVersion)
 
   // Setup proxy config
   await setupProxy()
@@ -299,16 +301,20 @@ app.whenReady().then(async () => {
 
   createWindow()
 
-  try {
-    AuthManager.init()
-  } catch (error) {
-    log.error('[Account] Failed to initialize AuthManager:', error)
-  }
-
-  try {
-    AuthManager.updateUserInfo()
-  } catch (_error) {
-    ipcManager.send('account:update-user-info-error')
+  // Public fork releases do not bundle the upstream service's private credentials.
+  if (
+    import.meta.env.VITE_AUTHENTIK_SERVER_URL &&
+    import.meta.env.VITE_AUTHENTIK_CLIENT_ID &&
+    import.meta.env.VITE_AUTHENTIK_CLIENT_SECRET
+  ) {
+    try {
+      AuthManager.init()
+      void AuthManager.updateUserInfo().catch(() => {
+        ipcManager.send('account:update-user-info-error')
+      })
+    } catch (error) {
+      log.error('[Account] Failed to initialize AuthManager:', error)
+    }
   }
 
   await initI18n()

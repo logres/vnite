@@ -1,0 +1,47 @@
+const assert = require('node:assert/strict')
+const { createHash } = require('node:crypto')
+const { readFileSync, statSync } = require('node:fs')
+const { join } = require('node:path')
+const { load } = require('js-yaml')
+const asar = require('@electron/asar')
+
+const [tag, dir = 'dist'] = process.argv.slice(2)
+const yaml = (file) => load(readFileSync(file, 'utf8'))
+const config = yaml('electron-builder.yml')
+const version = config.extraMetadata.version
+assert.match(version, /^\d{2}\.([1-9]|1[0-2])\.(0|[1-9]\d*)$/)
+assert.equal(tag, 'v' + version)
+assert.equal(config.nsis.perMachine, false)
+assert.equal(config.nsis.oneClick, true)
+assert.equal(config.nsis.allowElevation, false)
+assert.equal(config.nsis.deleteAppDataOnUninstall, false)
+const resources = join(dir, 'win-unpacked', 'resources')
+for (const feed of [yaml('dev-app-update.yml'), yaml(join(resources, 'app-update.yml'))]) {
+  assert.equal(feed.provider, 'github')
+  assert.equal(feed.owner, 'logres')
+  assert.equal(feed.repo, 'vnite')
+}
+const archive = join(resources, 'app.asar')
+assert.equal(JSON.parse(asar.extractFile(archive, 'package.json')).version, version)
+for (const file of [
+  'monitor/vnite-process-monitor.exe',
+  'app.asar.unpacked/node_modules/vnite-native/dist/vnite-native.win32-x64-msvc.node',
+  'app.asar.unpacked/node_modules/harfbuzzjs/hb-subset.wasm'
+]) {
+  assert.ok(statSync(join(resources, file)).size > 0)
+}
+const manifest = yaml(join(dir, 'latest.yml'))
+const name = 'vnite-' + version + '-setup.exe'
+assert.equal(manifest.version, version)
+assert.equal(manifest.path, name)
+assert.equal(manifest.files.length, 1)
+const [file] = manifest.files
+assert.equal(file.url, name)
+assert.ok(!file.isAdminRightsRequired && !manifest.isAdminRightsRequired)
+const installer = readFileSync(join(dir, name))
+assert.equal(file.size, installer.length)
+const hash = createHash('sha512').update(installer).digest('base64')
+assert.equal(file.sha512, hash)
+assert.equal(manifest.sha512, hash)
+assert.ok(statSync(join(dir, name + '.blockmap')).size > 0)
+console.log('Verified per-user installer, native components and update metadata for', tag)

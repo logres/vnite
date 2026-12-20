@@ -79,8 +79,8 @@ export function About(): React.JSX.Element {
           <ConfigItemPure title={t('about.repository')}>
             <Link
               noToolTip
-              name="https://github.com/ximu3/vnite"
-              url="https://github.com/ximu3/vnite"
+              name="logres/vnite · Big Picture"
+              url="https://github.com/logres/vnite/tree/feat/big-picture"
             />
           </ConfigItemPure>
 
@@ -88,7 +88,7 @@ export function About(): React.JSX.Element {
 
           {/* Feedback Links */}
           <ConfigItemPure title={t('about.feedback')}>
-            <Link name="Github Issue" url="https://github.com/ximu3/vnite/issues" />
+            <Link name="GitHub Releases" url="https://github.com/logres/vnite/releases" />
           </ConfigItemPure>
 
           {/* Group Link */}

@@ -1,0 +1,54 @@
+name: Windows release
+on:
+  push:
+    tags: ['v[0-9][0-9].[0-9]*.[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'logres/vnite'
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a commit from the maintained branch
+        run: git merge-base --is-ancestor HEAD origin/feat/big-picture
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: node --test tests/*.test.mjs
+      - run: pnpm exec electron-builder --win nsis --x64 --publish never
+      - run: node scripts/verify-windows-release.cjs "$env:GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          if-no-files-found: error
+          path: |
+            dist/*-setup.exe
+            dist/*-setup.exe.blockmap
+            dist/latest.yml
+
+  draft:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+      - name: Stage a release for manual review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --draft --title "Vnite Big Picture $GITHUB_REF_NAME" --generate-notes \
+            ./*-setup.exe ./*-setup.exe.blockmap ./latest.yml

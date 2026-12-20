@@ -4,7 +4,7 @@
   "description": "Vnite",
   "main": "./out/main/index.js",
   "author": "ximu3",
-  "homepage": "https://github.com/ximu3/vnite",
+  "homepage": "https://github.com/logres/vnite/tree/feat/big-picture",
   "packageManager": "pnpm@10.34.5",
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
