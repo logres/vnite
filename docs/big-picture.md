@@ -20,6 +20,8 @@ Once the visible desktop has settled on a game for 750 ms, Vnite uses an idle ca
 
 The illustration keeps its position on screen across the native window resize. Its full resolution loads once the window is ready. With reduced motion enabled in the OS, Vnite skips the animated reveal.
 
+On Windows, test a small window in the light theme under rendering load. Check the right and bottom edges as the frame expands. Newly exposed pixels should match the dark canvas until the illustration fills them. The desktop should keep its original colors both during idle preparation and after exit.
+
 Vnite hands input to the launched game. Exit through the game’s own menu to return to the selected title. Big Picture restores its window after Vnite’s monitor detects the exit, even if the desktop setting for showing the window on exit is off. Some launchers keep a process alive after the game closes. Use the existing per-game monitor settings to select the process that represents the game session.
 
 ## Verification

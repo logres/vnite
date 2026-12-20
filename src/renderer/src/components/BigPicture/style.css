@@ -1,8 +1,15 @@
+:root {
+  --bp-background: #081323;
+}
+/* Chromium fills newly exposed pixels from the document canvas while Windows
+   waits for the first frame at the new size. Keep the desktop theme on body.
+   The hidden preload has no .bp class and never changes this canvas. */
+html:has(> body > .bp) {
+  background-color: var(--bp-background) !important;
+}
 .bp {
   --u: min(1vw, 1.78vh);
   --edge: max(5.05vw, (100vw - 198vh)/2);
-  --base: #081323;
-  --bp-background: var(--base);
   position: fixed;
   inset: 0;
   z-index: 1001;
