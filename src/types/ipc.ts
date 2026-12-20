@@ -59,6 +59,8 @@ type MainIpcEvents =
       'window:quit-to-tray': []
       'window:close': []
       'window:restore': []
+      'window:stream-ready': []
+      'window:stream-finished': []
 
       'app:relaunch-app': []
       'app:switch-database-mode': []
@@ -412,6 +414,7 @@ type RendererIpcEvents = {
   'window:maximized': []
   'window:unmaximized': []
   'window:big-picture-exited': []
+  'window:stream-big-picture': [active: boolean]
   'window:visibility-changed': [visible: boolean]
 
   'updater:update-error': [error: string]

@@ -33,6 +33,7 @@ import {
   TrayManager
 } from './features/system'
 import { setupAutoUpdater } from './features/updater'
+import { streamSession, streamCommand } from './features/system/services/streamSession'
 import { pluginService } from './plugins'
 import {
   checkAdminPermissions,
@@ -59,6 +60,8 @@ log.initialize()
 global.fetch = net.fetch as typeof global.fetch
 
 const pendingGameLaunchIds: string[] = []
+const initialStream = streamCommand(process.argv)
+if (initialStream) streamSession.request(true)
 
 function drainPendingGameLaunches(): void {
   if (
@@ -154,7 +157,7 @@ function createWindow(): void {
   mainWindow.on('minimize', visibility)
 
   mainWindow.once('ready-to-show', () => {
-    const isHidden = process.argv.includes('--hidden')
+    const isHidden = process.argv.includes('--hidden') || initialStream === true
     if (!isHidden) {
       mainWindow.show()
     }
@@ -238,16 +241,24 @@ app.whenReady().then(async () => {
     }
   }
 
-  const gotTheLock = app.requestSingleInstanceLock()
+  const gotTheLock = app.requestSingleInstanceLock({ stream: initialStream ?? null })
 
-  if (!gotTheLock) {
-    // If it's not the first instance, just exit
+  if (!gotTheLock || initialStream === false) {
+    // A late cleanup command must not reopen a Vnite the user already quit.
     app.quit()
     return
   }
 
   // Handling the startup of the second instance
-  app.on('second-instance', (_event, commandLine) => {
+  app.on('second-instance', (_event, commandLine, _cwd, data) => {
+    // Chromium may re-order command line arguments on Windows. Keep stream
+    // control separate from normal launches, which always focus the window.
+    const command = (data as { stream?: unknown } | undefined)?.stream
+    if (typeof command === 'boolean') {
+      streamSession.request(command)
+      return
+    }
+
     // If the main window exists, activate it
     if (mainWindow) {
       if (mainWindow.isMinimized()) {
@@ -293,6 +304,18 @@ app.whenReady().then(async () => {
   await setupProxy()
 
   setupIPC()
+
+  ipcManager.on('window:stream-ready', (event) => {
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return
+    streamSession.ready(mainWindow, (active) => {
+      ipcManager.sendTo(mainWindow.webContents, 'window:stream-big-picture', active)
+    })
+  })
+
+  ipcManager.on('window:stream-finished', (event) => {
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return
+    streamSession.finished()
+  })
 
   ipcManager.on('db:games-loaded', (event) => {
     if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {

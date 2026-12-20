@@ -25,6 +25,7 @@ const archive = join(resources, 'app.asar')
 assert.equal(JSON.parse(asar.extractFile(archive, 'package.json')).version, version)
 for (const file of [
   'monitor/vnite-process-monitor.exe',
+  'app.asar.unpacked/resources/moonlight.png',
   'app.asar.unpacked/node_modules/vnite-native/dist/vnite-native.win32-x64-msvc.node',
   'app.asar.unpacked/node_modules/harfbuzzjs/hb-subset.wasm'
 ]) {

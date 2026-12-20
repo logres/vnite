@@ -16,6 +16,7 @@ import { ipcManager } from '~/core/ipc'
 import { ActiveGameInfo, backupGameSave } from '~/features/game'
 import { updateRecentGamesInTray } from '~/features/system'
 import { restoreBigPictureWindowAfterGameExit } from '~/features/system/services/bigPictureWindow'
+import { streamSession } from '~/features/system/services/streamSession'
 import { simulateHotkey } from '~/utils'
 import { foregroundGameCandidate } from '~/utils/robot'
 import { readMagpieProfiles, usesAutoScale, stableForeground } from './magpieProfiles'
@@ -370,6 +371,7 @@ interface MonitoredProcess {
 }
 
 class GameSession {
+  private readonly startedInStream = streamSession.isActive
   private monitoredProcesses: MonitoredProcess[] = []
   private magpieRequested = false
   private startTime?: string
@@ -498,6 +500,9 @@ class GameSession {
 
   private async restoreWindowAfterGameExit(): Promise<void> {
     try {
+      // The stream may have ended while a game was still running. Its normal
+      // exit should still save playtime and backups, without stealing focus.
+      if (this.startedInStream && !streamSession.isActive) return
       if (restoreBigPictureWindowAfterGameExit()) return
       const showWindowAfterGameExit = await ConfigDBManager.getConfigValue(
         'general.showWindowAfterGameExit'

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ipcManager } from '~/app/ipc'
+import { useGameRegistry } from '~/stores/game'
 import { useBackupStore } from '~/stores/utils'
 import { frameAnchor, requestPhase, type PicturePhase } from './transition'
 
@@ -67,6 +68,9 @@ export function usePictureTransition(): {
   const panel = useRef<HTMLDivElement>(null)
   const wanted = useRef(false)
   const resizing = useRef(false)
+  const openedForStream = useRef<boolean | undefined>(undefined)
+  const [endingStream, setEndingStream] = useState(false)
+  const loaded = useGameRegistry((s) => s.gamesLoaded)
   const mounted = phase !== 'desktop'
 
   function request(enable: boolean): void {
@@ -74,6 +78,49 @@ export function usePictureTransition(): {
     wanted.current = enable
     if (!resizing.current) setPhase((current) => requestPhase(current, enable))
   }
+
+  useEffect(() => {
+    if (!loaded) return
+    let cancelWait: (() => void) | undefined
+    const stop = ipcManager.on('window:stream-big-picture', (_, active) => {
+      cancelWait?.()
+      cancelWait = undefined
+      if (active) {
+        // Leave an existing local Big Picture session alone on disconnect.
+        setEndingStream(false)
+        openedForStream.current ??= !wanted.current
+        if (useBackupStore.getState().isBackingUp) {
+          cancelWait = useBackupStore.subscribe(({ isBackingUp }) => {
+            if (isBackingUp) return
+            cancelWait?.()
+            cancelWait = undefined
+            request(true)
+          })
+        } else {
+          request(true)
+        }
+      } else {
+        if (openedForStream.current) {
+          setEndingStream(true)
+          request(false)
+        } else {
+          ipcManager.send('window:stream-finished')
+        }
+        openedForStream.current = undefined
+      }
+    })
+    ipcManager.send('window:stream-ready')
+    return () => {
+      cancelWait?.()
+      stop()
+    }
+  }, [loaded])
+
+  useLayoutEffect(() => {
+    if (!endingStream || phase !== 'desktop') return
+    ipcManager.send('window:stream-finished')
+    setEndingStream(false)
+  }, [endingStream, phase])
 
   useEffect(
     () =>
