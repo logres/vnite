@@ -3,18 +3,18 @@ import type { Focus, Move } from './navigation'
 export type SoundLevel = 'soft' | 'normal' | 'off'
 export type Cue = 'move' | 'hover' | 'section' | 'confirm' | 'back' | 'launch' | 'level'
 
-// The four mono clips share one local WAV. Each range includes a short silent
+// The four stereo clips share one local WAV. Each range includes a short silent
 // tail so resampling at the output device never crosses into the next sound.
-const tick = [0, 0.09] as const
-const confirm = [0.22, 0.19] as const
+const tick = [0, 0.16] as const
+const confirm = [0.4, 0.32] as const
 const clips = {
   move: tick,
   hover: tick,
   level: tick,
-  section: [0.09, 0.13],
+  section: [0.16, 0.24],
   confirm,
   launch: confirm,
-  back: [0.41, 0.17]
+  back: [0.72, 0.28]
 } as const
 
 export function navigationCue(from: Focus, to: Focus, action: Move | 'page'): Cue | undefined {

@@ -31,11 +31,13 @@ The speaker controls navigation sounds. The music note controls the soundtrack. 
 
 Moving between tiles, changing views or groups, confirming and going back have distinct cues. A held direction gets quieter. Hovering for 75 ms previews a softer tick. Unchanged selections, automatic focus changes and opening Big Picture are silent. If the audio device is still starting, navigation continues and old sounds are discarded.
 
-The local [audio bank](../src/renderer/assets/navigation.wav) uses edited samples from Kenney’s [Interface Sounds](https://kenney.nl/assets/interface-sounds) and [UI Audio](https://kenney.nl/assets/ui-audio), both [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The samples were trimmed, retuned, filtered, layered and faded. The four clips start at 0, 90, 220 and 410 ms. The file ends at 580 ms.
+The local [stereo audio bank](../src/renderer/assets/navigation.wav) uses four samples from Kenney’s [Interface Sounds](https://kenney.nl/assets/interface-sounds) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). The glass, click and opening sounds (`glass_001`, `glass_006`, `click_002` and `open_003`) were trimmed, retuned, filtered and layered with short stereo reflections. The tones rise on confirmation and descend on return. The four clips start at 0, 160, 400 and 720 ms. The file ends at 1000 ms.
 
 ## Verification
 
 On Node 24, run `node --test tests/*.test.mjs`. Run `pnpm typecheck` after building the native module.
+
+With music and effects enabled, start on the desktop and wait for the hidden preview. Check that it stays silent. Enter Big Picture and exit while a track is playing. Refocus the desktop and wait past the 1.6-second preview delay. Neither music nor effects should resume.
 
 With music muted and effects enabled, hold a direction, change groups, confirm a tile and back out. Compare the two sound levels. Check that rapidly crossing tiles, moving over the same tile and navigating a single-item row produce no extra ticks. Leave and reopen the view, then verify that the two sound settings persist. Test with the device unavailable and make sure the first fullscreen frame still appears promptly.
 

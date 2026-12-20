@@ -96,7 +96,7 @@ The internationalization work of Vnite is hosted on [Weblate](https://hosted.web
 
 - Big Picture menu music · [Elementary](https://www.scottbuckley.com.au/library/elementary/) by Scott Buckley — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [www.scottbuckley.com.au](https://www.scottbuckley.com.au). Edited for EQ, dynamics, volume, fades and encoding.
 
-- Big Picture navigation sounds · Edited and mixed from Kenney’s [Interface Sounds](https://kenney.nl/assets/interface-sounds) and [UI Audio](https://kenney.nl/assets/ui-audio) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).
+- Big Picture navigation sounds · Edited and mixed in stereo from Kenney’s [Interface Sounds](https://kenney.nl/assets/interface-sounds) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).
 
 - [VNDB API](https://api.vndb.org/kana)
 - [Steam API](https://partner.steamgames.com/doc/api)

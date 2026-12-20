@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import menuUrl from '../../../assets/elementary.ogg?url'
 import { getGameLocalStore, getGameStore } from '~/stores/game'
@@ -40,7 +40,8 @@ export function ThemePreview({
     else player.setSelection(allowed && !document.hidden && document.hasFocus(), source)
   }, [allowed, source, player, leaving, muted, suspended])
 
-  useEffect(() => {
+  // Detach the focus listener and stop any remaining fade before the desktop paints.
+  useLayoutEffect(() => {
     function refresh(): void {
       const { allowed, source } = selection.current
       player.setSelection(allowed && !document.hidden && document.hasFocus(), source)

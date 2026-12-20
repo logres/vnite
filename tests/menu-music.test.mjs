@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createMenuMusic } from '../src/renderer/src/components/BigPicture/menuMusic.ts'
 
-test('menu loop survives fast passes, yields to previews and stops on suspension', async (t) => {
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- Plain JavaScript test fixture.
+function musicFixture(t) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
   t.mock.method(performance, 'now', () => Date.now())
   const tracks = []
@@ -42,6 +43,11 @@ test('menu loop survives fast passes, yields to previews and stops on suspension
     await Promise.resolve()
     await Promise.resolve()
   })
+  return { player, tracks, advance }
+}
+
+test('menu loop survives fast passes, yields to previews and stops on suspension', async (t) => {
+  const { player, tracks, advance } = musicFixture(t)
   player.setSelection(true)
   await advance(400)
   const [menu] = tracks
@@ -86,4 +92,33 @@ test('menu loop survives fast passes, yields to previews and stops on suspension
   await advance(5000)
   assert(tracks.every((a) => a.paused && !a.src))
   assert.equal(tracks.length, 3)
+})
+
+test('returning to the desktop cancels delayed playback and pending crossfades', async (t) => {
+  const { player, tracks, advance } = musicFixture(t)
+  player.setSelection(false, 'idle.ogg')
+  await advance(2000)
+  assert.equal(tracks.length, 0)
+
+  player.setSelection(true)
+  await advance(399)
+  player.leave()
+  await advance(2000)
+  assert.equal(tracks.length, 0)
+
+  player.setSelection(true)
+  await advance(400)
+  player.setSelection(true, 'game.ogg')
+  await advance(1600)
+  await advance(120)
+  assert.equal(tracks.length, 2)
+  assert(tracks.every((a) => !a.paused && a.volume > 0))
+  const lateEnd = tracks[1].onended
+  player.leave()
+  player.stop()
+  assert(tracks.every((a) => a.paused && !a.src))
+  lateEnd()
+  await advance(35000)
+  assert.equal(tracks.length, 2)
+  assert(tracks.every((a) => a.paused && !a.src))
 })

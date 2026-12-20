@@ -46,25 +46,33 @@ test('feedback follows a change of selection or view, including groups sharing a
   assert.equal(navigationCue({ id: '' }, home, 'right'), undefined)
 })
 
-test('navigation samples are local, short and separated by silence', () => {
+test('stereo navigation clips retain a mono centre and end in silence', () => {
   const bank = readFileSync(new URL('../src/renderer/assets/navigation.wav', import.meta.url))
   assert.equal(bank.toString('ascii', 0, 4), 'RIFF')
   assert.equal(bank.toString('ascii', 8, 12), 'WAVE')
   assert.equal(bank.readUInt16LE(20), 1)
-  assert.equal(bank.readUInt16LE(22), 1)
+  assert.equal(bank.readUInt16LE(22), 2)
   assert.equal(bank.readUInt32LE(24), 24000)
   assert.equal(bank.readUInt16LE(34), 16)
   const pcm = bank.subarray(44)
-  assert.equal(pcm.length, 580 * 48)
+  const bytesPerMs = 24 * 2 * 2
+  assert.equal(pcm.length, 1000 * bytesPerMs)
   let start = 0
-  for (const end of [90, 220, 410, 580]) {
-    const samples = pcm.subarray(start * 48, end * 48)
+  for (const end of [160, 400, 720, 1000]) {
+    const samples = pcm.subarray(start * bytesPerMs, end * bytesPerMs)
     let peak = 0
-    for (let i = 0; i < samples.length; i += 2) {
-      peak = Math.max(peak, Math.abs(samples.readInt16LE(i)))
+    let mid = 0
+    let side = 0
+    for (let i = 0; i < samples.length; i += 4) {
+      const left = samples.readInt16LE(i)
+      const right = samples.readInt16LE(i + 2)
+      peak = Math.max(peak, Math.abs(left), Math.abs(right))
+      mid += (left + right) ** 2
+      side += (left - right) ** 2
     }
+    assert.ok(side > 0 && mid > side)
     assert.ok(peak > 5000 && peak < 15000)
-    assert.ok(samples.subarray(-5 * 48).every((x) => x === 0))
+    assert.ok(samples.subarray(-5 * bytesPerMs).every((x) => x === 0))
     start = end
   }
 })
@@ -180,8 +188,15 @@ test('quick repeats quiet down, very fast bursts thin out and confirmation still
   advance(235)
   audio.play('section', 'normal')
   assert.deepEqual(
-    starts.map((s) => s.at),
-    [0, 0, 0.22, 0.41, 0, 0.09]
+    starts.map((s) => [s.at, s.length]),
+    [
+      [0, 0.16],
+      [0, 0.16],
+      [0.4, 0.32],
+      [0.72, 0.28],
+      [0, 0.16],
+      [0.16, 0.24]
+    ]
   )
   assert.equal(starts[1].gain, starts[0].gain * 0.58)
   assert.ok(starts[4].gain < starts[0].gain)
@@ -213,7 +228,7 @@ test('a level change plays one sample at the new volume once ready', async (t) =
   audio.play('level', 'normal')
   media[0].oncanplay()
   await setImmediate()
-  assert.deepEqual(starts, [{ at: 0, length: 0.09, gain: 0.2 }])
+  assert.deepEqual(starts, [{ at: 0, length: 0.16, gain: 0.2 }])
   audio.close()
 })
 
@@ -227,8 +242,10 @@ test('a launch can finish its short cue while all further input is already disco
   advance(25)
   audio.close()
   audio.play('move', 'normal')
-  assert.deepEqual(starts, [{ at: 0.22, length: 0.19, gain: 0.115 }])
+  assert.deepEqual(starts, [{ at: 0.4, length: 0.32, gain: 0.115 }])
   assert.equal(outputs[0].close.mock.callCount(), 0)
-  t.mock.timers.tick(166)
+  t.mock.timers.tick(294)
+  assert.equal(outputs[0].close.mock.callCount(), 0)
+  t.mock.timers.tick(2)
   assert.equal(outputs[0].close.mock.callCount(), 1)
 })
