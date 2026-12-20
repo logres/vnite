@@ -60,6 +60,7 @@ export function usePictureTransition(): {
   panel: React.RefObject<HTMLDivElement | null>
   phase: PicturePhase
   mounted: boolean
+  streamEntry: boolean
   close: () => void
   toggle: () => void
 } {
@@ -70,11 +71,13 @@ export function usePictureTransition(): {
   const resizing = useRef(false)
   const openedForStream = useRef<boolean | undefined>(undefined)
   const [endingStream, setEndingStream] = useState(false)
+  const [streamEntry, setStreamEntry] = useState(false)
   const loaded = useGameRegistry((s) => s.gamesLoaded)
   const mounted = phase !== 'desktop'
 
-  function request(enable: boolean): void {
+  function request(enable: boolean, stream = false): void {
     if (enable && useBackupStore.getState().isBackingUp) return
+    if (enable && !wanted.current) setStreamEntry(stream)
     wanted.current = enable
     if (!resizing.current) setPhase((current) => requestPhase(current, enable))
   }
@@ -94,10 +97,10 @@ export function usePictureTransition(): {
             if (isBackingUp) return
             cancelWait?.()
             cancelWait = undefined
-            request(true)
+            request(true, true)
           })
         } else {
-          request(true)
+          request(true, true)
         }
       } else {
         if (openedForStream.current) {
@@ -175,6 +178,7 @@ export function usePictureTransition(): {
     panel,
     phase,
     mounted,
+    streamEntry,
     close: () => request(false),
     toggle: () => request(!wanted.current)
   }

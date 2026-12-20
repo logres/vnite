@@ -22,7 +22,7 @@ export function setupGameUrlListener(router: ReturnType<typeof useRouter>): () =
       return
     }
 
-    void startGame(gameId, router.navigate).catch((_error) => {
+    void startGame(gameId, { navigate: router.navigate }).catch((_error) => {
       toast.error(i18next.t('utils:notifications.gameLaunchFailed'))
     })
   }
@@ -46,6 +46,32 @@ export function setupCloudSyncListener(): () => void {
 export function setupGameStartListeners(): () => void {
   const { refreshGameList } = useLibrarybarStore.getState()
 
+  // On a cold launch the collector can see a running game before this
+  // renderer subscribes. Merge the snapshot without losing pending launches
+  // or resurrecting a game that exited while the reply was in flight.
+  let disposed = false
+  async function syncInitialGames(): Promise<void> {
+    const before = useRunningGames.getState().runningGames
+    const active = await ipcManager.invoke('monitor:active-games')
+    if (disposed || !active || useRunningGames.getState().initialized) return
+    if (before !== useRunningGames.getState().runningGames) return syncInitialGames()
+    useRunningGames.setState({
+      initialized: true,
+      runningGames: [...new Set([...before, ...active])]
+    })
+  }
+  const sync = (): void => {
+    if (!useRunningGames.getState().initialized) {
+      void syncInitialGames().catch((error) =>
+        console.error('[Monitor] Initial snapshot failed', error)
+      )
+    }
+  }
+  const statusListener = ipcManager.on('monitor:status-changed', (_, status) => {
+    if (status.state === 'ready') sync()
+  })
+  sync()
+
   const startedListener = ipcManager.on('game:started', (_, gameId: string) => {
     const gameStore = getGameStore(gameId)
     const setGameValue = gameStore.getState().setValue
@@ -53,15 +79,16 @@ export function setupGameStartListeners(): () => void {
     // Get the latest list of running games
     const { runningGames, setRunningGames } = useRunningGames.getState()
 
+    // The button is optimistic, but a cancelled or failed launch must not
+    // move an unplayed title into the user's playing list.
+    if (getGameValue('record.playStatus') === 'unplayed') {
+      setGameValue('record.playStatus', 'playing')
+    }
     if (runningGames.includes(gameId)) {
       return
     }
     // Update the list of running games
     setRunningGames([...runningGames, gameId])
-
-    if (getGameValue('record.playStatus') === 'unplayed') {
-      setGameValue('record.playStatus', 'playing')
-    }
 
     // Refresh the game list
     refreshGameList()
@@ -77,6 +104,8 @@ export function setupGameStartListeners(): () => void {
   })
 
   return () => {
+    disposed = true
+    statusListener()
     startedListener()
   }
 }
@@ -84,7 +113,7 @@ export function setupGameStartListeners(): () => void {
 export function setupGameLaunchFailedListeners(): () => void {
   const { refreshGameList } = useLibrarybarStore.getState()
 
-  const failedListener = ipcManager.on('game:launch-failed', (_, gameId: string) => {
+  const failedListener = ipcManager.on('game:launch-failed', (_, gameId, cancelled) => {
     const { runningGames, setRunningGames } = useRunningGames.getState()
     if (!runningGames.includes(gameId)) {
       return
@@ -95,6 +124,7 @@ export function setupGameLaunchFailedListeners(): () => void {
 
     // Refresh the game list
     refreshGameList()
+    if (cancelled) return
 
     toast.info(i18next.t('utils:notifications.gameLaunchFailed'), {
       id: `${gameId}-launch-failed`

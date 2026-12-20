@@ -15,12 +15,16 @@ import { eventBus } from '~/core/events'
 import { ipcManager } from '~/core/ipc'
 import { ActiveGameInfo, backupGameSave } from '~/features/game'
 import { updateRecentGamesInTray } from '~/features/system'
-import { restoreBigPictureWindowAfterGameExit } from '~/features/system/services/bigPictureWindow'
+import {
+  isBigPictureActive,
+  restoreBigPictureWindowAfterGameExit
+} from '~/features/system/services/bigPictureWindow'
 import { streamSession } from '~/features/system/services/streamSession'
 import { simulateHotkey } from '~/utils'
 import { foregroundGameCandidate } from '~/utils/robot'
 import { readMagpieProfiles, usesAutoScale, stableForeground } from './magpieProfiles'
 import {
+  getMonitorStatus,
   refreshCollector,
   setEnhancedMonitoring,
   startCollector,
@@ -29,6 +33,9 @@ import {
 } from './connection'
 import type { GameEvent } from './gameState'
 import * as games from './gameState'
+import { createExitWatch } from './gameExit'
+import { resumeGameWindow, type MonitoredProcess } from './gameWindow'
+import { getWindowsGameAccess } from './windowsGameAccess'
 
 // Monitoring starts with the application and stops during shutdown.
 let monitorStarted = false
@@ -129,6 +136,7 @@ function handleCollectorEvent(event: CollectorEvent): void {
 // Stop the independent collector; timer state is owned by the TypeScript host.
 export async function stopProcessMonitor(): Promise<void> {
   monitorStarted = false
+  for (const session of sessions.values()) session.stopExitWatch()
   unsubscribeChanges?.()
   unsubscribeChanges = undefined
   invalidateForeground()
@@ -137,7 +145,16 @@ export async function stopProcessMonitor(): Promise<void> {
 }
 
 export function hasGameSession(gameId: string): boolean {
-  return sessions.has(gameId)
+  return sessions.has(gameId) || games.observedGameIds().includes(gameId)
+}
+
+export function getRunningGameIds(): string[] {
+  return [...new Set([...sessions.keys(), ...games.observedGameIds()])]
+}
+
+export async function resumeGame(gameId: string): Promise<boolean> {
+  if (process.platform !== 'win32' || !monitorStarted) return false
+  return sessions.get(gameId)?.resume() ?? false
 }
 
 // Start recording immediately after a launch; the collector supplies the process details.
@@ -364,14 +381,15 @@ async function startMagpie(executable: string): Promise<void> {
   })
 }
 
-interface MonitoredProcess {
-  path: string
-  isRunning: boolean
-  pid: number
-}
-
 class GameSession {
-  private readonly startedInStream = streamSession.isActive
+  private playedInStream = streamSession.isActive
+  private readonly exitWatch = createExitWatch(
+    () =>
+      monitorStarted &&
+      (streamSession.isActive || isBigPictureActive()) &&
+      getMonitorStatus().mode === 'normal',
+    refreshCollector
+  )
   private monitoredProcesses: MonitoredProcess[] = []
   private magpieRequested = false
   private startTime?: string
@@ -395,6 +413,25 @@ class GameSession {
   public dispose(): void {
     // Prevent unfinished process registration from continuing after removal.
     this.stopping = true
+    this.stopExitWatch()
+  }
+
+  public stopExitWatch(): void {
+    this.exitWatch.stop()
+  }
+
+  public async resume(): Promise<boolean> {
+    if (this.stopping) return false
+    const streaming = streamSession.isActive
+    for (const process of this.monitoredProcesses) {
+      if (process.isRunning) this.exitWatch.add(process.pid)
+    }
+    const restored = await resumeGameWindow(
+      this.monitoredProcesses,
+      getWindowsGameAccess(native.getProcessPath)
+    )
+    if (restored) this.playedInStream = streaming
+    return restored
   }
 
   public async terminateProcesses(): Promise<boolean> {
@@ -437,6 +474,7 @@ class GameSession {
       })
       // Register before asynchronous linkage so a manual stop can still find this process.
       this.monitoredProcesses.push(monitoredProcess)
+      this.exitWatch.add(pid)
       if (!this.magpieRequested) {
         this.magpieRequested = true
         void this.linkMagpie(fullpath).catch((error) =>
@@ -481,6 +519,7 @@ class GameSession {
   // Return `true` if all the processes are stopped, `false` if there are still some processes
   // keep running.
   public async processExited(pid: number): Promise<boolean> {
+    this.exitWatch.remove(pid)
     const isAllExited = await this.mutex.runExclusive(() => {
       const process = this.monitoredProcesses.find((process) => process.pid === pid)
       if (process) {
@@ -502,7 +541,7 @@ class GameSession {
     try {
       // The stream may have ended while a game was still running. Its normal
       // exit should still save playtime and backups, without stealing focus.
-      if (this.startedInStream && !streamSession.isActive) return
+      if (this.playedInStream && !streamSession.isActive) return
       if (restoreBigPictureWindowAfterGameExit()) return
       const showWindowAfterGameExit = await ConfigDBManager.getConfigValue(
         'general.showWindowAfterGameExit'

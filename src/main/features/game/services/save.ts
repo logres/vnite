@@ -118,7 +118,8 @@ export async function backupGameSave(gameId: string): Promise<string> {
 export async function restoreGameSave(
   gameId: string,
   saveId: string,
-  skipIfTargetNewer?: boolean
+  skipIfTargetNewer?: boolean,
+  alreadyRunning?: () => boolean
 ): Promise<void> {
   const inFlightOperation = inFlightGameSaveOperations[gameId]
   if (inFlightOperation) {
@@ -134,6 +135,7 @@ export async function restoreGameSave(
       const savePaths = await GameDBManager.getGameLocalValue(gameId, 'path.savePaths')
 
       if (skipIfTargetNewer) {
+        if (alreadyRunning?.()) throw new Error('Abort auto restore: game is already running.')
         const saveList = await GameDBManager.getGameValue(gameId, 'save.saveList')
         const saveTs = new Date(saveList[saveId].date).getTime()
 
@@ -157,6 +159,11 @@ export async function restoreGameSave(
       await fse.ensureDir(tempFilesPath)
 
       await unzipFile(tempZipPath, tempFilesPath)
+
+      // The game could have been opened externally while extracting the backup.
+      if (skipIfTargetNewer && alreadyRunning?.()) {
+        throw new Error('Abort auto restore: game is already running.')
+      }
 
       await Promise.all(
         savePaths.map(async (pathInGame) => {

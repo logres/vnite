@@ -1,4 +1,9 @@
 {
+  "bigPicture": {
+    "resume": "Riprendi",
+    "noWindow": "Non è ancora possibile tornare alla finestra del gioco",
+    "running": "In esecuzione"
+  },
   "librarybar": {
     "home": "",
     "collections": "",
@@ -453,6 +458,13 @@
           "address": "",
           "browser": "",
           "defaultBrowser": ""
+        },
+        "touch": {
+          "title": "Input tattile",
+          "auto": "Auto (solo in streaming)",
+          "configured": "Auto (impostazioni del gioco)",
+          "mouse": "Simula clic del mouse",
+          "native": "Tocco nativo"
         },
         "magpie": {
           "scaling": "",

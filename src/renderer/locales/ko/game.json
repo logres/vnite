@@ -1,4 +1,9 @@
 {
+  "bigPicture": {
+    "resume": "게임 계속하기",
+    "noWindow": "아직 게임 창으로 돌아갈 수 없어요",
+    "running": "실행 중"
+  },
   "librarybar": {
     "home": "홈",
     "collections": "컬렉션",
@@ -455,6 +460,13 @@
           "address": "URL 주소",
           "browser": "브라우저",
           "defaultBrowser": "시스템 기본 브라우저"
+        },
+        "touch": {
+          "title": "터치 입력",
+          "auto": "자동 (스트리밍 중에만)",
+          "configured": "자동 (게임 설정 사용)",
+          "mouse": "마우스 클릭으로 변환",
+          "native": "기본 터치 입력"
         },
         "magpie": {
           "scaling": "Magpie 스케일링",

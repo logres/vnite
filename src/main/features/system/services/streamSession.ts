@@ -22,13 +22,19 @@ type Visibility = 'visible' | 'tray' | 'minimized'
 // One desktop belongs to the whole session, even if the launcher is run
 // twice. A disconnect before the library mounts cancels the pending entry.
 export class StreamSession {
-  private active = false
+  private active?: AbortController
   private previous?: Visibility
   private window?: WindowTarget
   private notify?: (active: boolean) => void
 
   get isActive(): boolean {
-    return this.active
+    return !!this.active
+  }
+
+  // Capture a specific connection. A later reconnect must never revive a
+  // pending launch, and disconnecting never kills a process already started.
+  get signal(): AbortSignal | undefined {
+    return this.active?.signal
   }
 
   ready(window: WindowTarget, notify: (active: boolean) => void): void {
@@ -39,13 +45,15 @@ export class StreamSession {
   }
 
   request(active: boolean): void {
-    if (active === this.active) return
-    this.active = active
+    if (active === this.isActive) return
     if (active) {
+      this.active = new AbortController()
       this.present(true)
       return
     }
 
+    this.active?.abort()
+    this.active = undefined
     if (this.previous && !this.window?.isDestroyed()) this.notify?.(false)
   }
 

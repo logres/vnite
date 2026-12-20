@@ -9,6 +9,11 @@ pub fn get_process_path(pid: u32) -> String {
   win32::query_process_path_by_pid(pid).unwrap_or_default()
 }
 
+#[napi(js_name = "getProcessWindows")]
+pub fn get_process_windows(pids: Vec<u32>) -> Vec<i64> {
+  win32::get_process_windows(pids)
+}
+
 #[napi(js_name = "launchElevated")]
 pub async fn launch_elevated(exe: String, args: Vec<String>) -> napi::Result<u32> {
   // Keep the blocking UAC wait off the async runtime's worker threads. COM

@@ -1,4 +1,5 @@
-import React, { useCallback, useImperativeHandle } from 'react'
+import React, { useCallback, useEffect, useImperativeHandle, useState } from 'react'
+import type { KirikiriTouchInfo } from '@appTypes/models'
 import { useTranslation } from 'react-i18next'
 import { ipcManager } from '~/app/ipc'
 import { Button } from '~/components/ui/button'
@@ -20,6 +21,65 @@ export interface FileLauncherHandle {
   save: () => Promise<void>
 }
 
+function KirikiriTouchSetting({
+  gameId,
+  path
+}: {
+  gameId: string
+  path: string
+}): React.JSX.Element | null {
+  const { t } = useTranslation('game')
+  const [mode, setMode] = useGameLocalState(gameId, 'launcher.kirikiriTouch')
+  const [engine, setEngine] = useState<KirikiriTouchInfo | null>(null)
+
+  useEffect(() => {
+    let current = true
+    setEngine(null)
+    if (!path) return
+    ipcManager
+      .invoke('launcher:kirikiri-touch', gameId, path)
+      .then((info) => {
+        if (current) setEngine(info)
+      })
+      .catch(() => {
+        // Engine detection is optional. Keep normal file settings available.
+      })
+    return () => {
+      current = false
+    }
+  }, [gameId, path])
+
+  if (!engine) return null
+  const label = t('detail.properties.launcher.touch.title')
+  return (
+    <>
+      <div className="whitespace-nowrap select-none">{label}</div>
+      <div className="flex items-center gap-3 flex-wrap">
+        <Select
+          value={mode ?? 'auto'}
+          onValueChange={(value) => {
+            if (value === 'auto' || value === 'mouse' || value === 'native') void setMode(value)
+          }}
+        >
+          <SelectTrigger aria-label={label} data-kirikiri-touch="" className="min-w-[150px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="auto">
+              {engine.configured
+                ? t('detail.properties.launcher.touch.configured')
+                : t('detail.properties.launcher.touch.auto')}
+            </SelectItem>
+            <SelectItem value="mouse">{t('detail.properties.launcher.touch.mouse')}</SelectItem>
+            <SelectItem value="native">{t('detail.properties.launcher.touch.native')}</SelectItem>
+          </SelectContent>
+        </Select>
+        <span className="text-xs text-muted-foreground">Kirikiri Z {engine.version}</span>
+      </div>
+    </>
+  )
+}
+
 function FileLauncherComponent(
   { gameId }: { gameId: string },
   ref: React.Ref<FileLauncherHandle>
@@ -30,6 +90,8 @@ function FileLauncherComponent(
     'launcher.fileConfig.path',
     true
   )
+  const [saved] = useGameLocalState(gameId, 'launcher.fileConfig')
+  const [savingPath, setSavingPath] = useState(false)
   const [monitorMode, setMonitorMode] = useGameLocalState(gameId, 'launcher.fileConfig.monitorMode')
   const [monitorPath, setMonitorPath, saveMonitorPath, setMonitorPathAndSave] = useGameLocalState(
     gameId,
@@ -37,12 +99,23 @@ function FileLauncherComponent(
     true
   )
 
+  async function commitPath(filePath?: string): Promise<void> {
+    if (!filePath && saved.path === path) return
+    setSavingPath(true)
+    try {
+      if (filePath) await setPathAndSave(filePath)
+      else await savePath()
+    } finally {
+      setSavingPath(false)
+    }
+  }
+
   async function selectFilePath(): Promise<void> {
     const filePath = await ipcManager.invoke('system:select-path-dialog', ['openFile'])
     if (!filePath) {
       return
     }
-    await setPathAndSave(filePath)
+    await commitPath(filePath)
   }
 
   async function selectMonitorPath(): Promise<void> {
@@ -78,7 +151,7 @@ function FileLauncherComponent(
           className={cn('flex-1')}
           value={path}
           onChange={(e) => setPath(e.target.value)}
-          onBlur={savePath}
+          onBlur={() => void commitPath()}
         />
         <Button variant={'outline'} size={'icon'} onClick={selectFilePath}>
           <span className={cn('icon-[mdi--file-outline] w-5 h-5')}></span>
@@ -140,6 +213,9 @@ function FileLauncherComponent(
           </Button>
         )}
       </div>
+      {!savingPath && path === saved.path && !saved.args?.length && (
+        <KirikiriTouchSetting key={path} gameId={gameId} path={path} />
+      )}
     </>
   )
 }

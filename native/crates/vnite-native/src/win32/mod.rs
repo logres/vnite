@@ -3,10 +3,12 @@ mod notification;
 mod privilege;
 mod process;
 mod terminate;
+mod windows;
 
 pub use process::launch_elevated;
 pub use terminate::terminate_processes;
 pub use vnite_win32::query_process_path_by_pid;
+pub use windows::get_process_windows;
 
 use crate::log;
 

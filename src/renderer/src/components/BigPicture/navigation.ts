@@ -1,6 +1,18 @@
 export const columns = 5
 export const pageSize = columns * 5
 
+// Resolve just once, on entry. Process notifications must not move a user's
+// selection while they are browsing the shelf.
+export function entryGame(
+  desktopGame: string,
+  stream: boolean,
+  running: readonly string[],
+  canResume: (id: string) => boolean
+): string {
+  if (!stream || (running.includes(desktopGame) && canResume(desktopGame))) return desktopGame
+  return [...running].reverse().find(canResume) ?? desktopGame
+}
+
 // Pointer selection changes the hero immediately, but keeps the clicked cover
 // under the pointer. Directional navigation resumes from the chosen title.
 export function shelfCovers(ids: string[], selected: number, anchor?: string): string[] {

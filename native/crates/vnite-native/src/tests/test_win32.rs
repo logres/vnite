@@ -29,3 +29,40 @@ fn test_send_notification() {
     Some(false),
   );
 }
+
+#[test]
+fn test_get_process_windows() {
+  use windows::{
+    core::w,
+    Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WS_POPUP},
+  };
+
+  // A captionless, hidden popup exercises enumeration without showing UI.
+  let hwnd = unsafe {
+    CreateWindowExW(
+      Default::default(),
+      w!("STATIC"),
+      w!(""),
+      WS_POPUP,
+      0,
+      0,
+      320,
+      240,
+      None,
+      None,
+      None,
+      None,
+    )
+  }
+  .unwrap();
+  let own = std::process::id();
+  let handle = hwnd.0 as i64;
+  assert!(win32::get_process_windows(vec![]).is_empty());
+  assert!(win32::get_process_windows(vec![0]).is_empty());
+  for _ in 0..8 {
+    let handles = win32::get_process_windows(vec![own, own]);
+    assert_eq!(handles.iter().filter(|&&id| id == handle).count(), 1);
+  }
+  unsafe { DestroyWindow(hwnd).unwrap() };
+  assert!(!win32::get_process_windows(vec![own]).contains(&handle));
+}

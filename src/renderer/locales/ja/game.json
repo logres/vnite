@@ -1,5 +1,8 @@
 {
   "bigPicture": {
+    "resume": "ゲームに戻る",
+    "noWindow": "ゲームのウィンドウにまだ戻れません",
+    "running": "実行中",
     "effects": {
       "soft": "操作音 · 小",
       "normal": "操作音 · 標準",
@@ -701,6 +704,13 @@
           "address": "URLアドレス",
           "browser": "ブラウザ",
           "defaultBrowser": "システムのデフォルトブラウザ"
+        },
+        "touch": {
+          "title": "タッチ入力",
+          "auto": "自動（ストリーミング時のみ）",
+          "configured": "自動（ゲームの設定に従う）",
+          "mouse": "マウスクリックを模擬",
+          "native": "ネイティブタッチ"
         },
         "magpie": {
           "scaling": "Magpieスケーリング",

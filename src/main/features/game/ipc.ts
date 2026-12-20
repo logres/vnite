@@ -2,6 +2,7 @@ import type { GameMediaType } from '@appTypes/models'
 import sharp from 'sharp'
 import { GameDBManager } from '~/core/database'
 import { ipcManager } from '~/core/ipc'
+import { hasGameSession } from '~/features/monitor'
 import {
   addGameMemory,
   addGameMemoryInlineImage,
@@ -49,7 +50,7 @@ export function setupGameIPC(): void {
   ipcManager.handle(
     'game:restore-save',
     async (_, gameId: string, saveId: string, skipIfTargetNewer?: boolean) => {
-      await restoreGameSave(gameId, saveId, skipIfTargetNewer)
+      await restoreGameSave(gameId, saveId, skipIfTargetNewer, () => hasGameSession(gameId))
     }
   )
 

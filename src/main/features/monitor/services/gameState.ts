@@ -75,6 +75,12 @@ export function find(pid: number): { id: string; pid: number; path: string } | u
   return [...running.values()].find((game) => game.pid === pid)
 }
 
+// A process may already be in the initial snapshot while its game document
+// is still being loaded. Do not let a second launch slip through that gap.
+export function observedGameIds(): string[] {
+  return [...new Set(Array.from(running.values(), (game) => game.id))]
+}
+
 export function observeProcess(message: {
   pid: number
   path: string

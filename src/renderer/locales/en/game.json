@@ -1,5 +1,7 @@
 {
   "bigPicture": {
+    "resume": "Resume",
+    "noWindow": "Can’t return to the game window yet",
     "effects": {
       "soft": "Interface sounds · Soft",
       "normal": "Interface sounds · Normal",
@@ -728,6 +730,13 @@
           "address": "URL Address",
           "browser": "Browser",
           "defaultBrowser": "System Default Browser"
+        },
+        "touch": {
+          "title": "Touch input",
+          "auto": "Auto (streaming only)",
+          "configured": "Auto (game settings)",
+          "mouse": "Emulate mouse clicks",
+          "native": "Native touch"
         },
         "magpie": {
           "scaling": "Magpie Scaling",

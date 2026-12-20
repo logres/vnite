@@ -2,29 +2,34 @@ import { spawn } from 'child_process'
 import { GameDBManager } from '~/core/database'
 import { shell } from 'electron'
 import { startMonitor } from '~/features/monitor'
+import { tryKirikiriLaunch } from './kirikiri'
 
-export async function fileLauncher(gameId: string): Promise<void> {
+export async function fileLauncher(
+  gameId: string,
+  streamed: boolean,
+  skip: () => boolean
+): Promise<boolean> {
   try {
-    const fileConfig = await GameDBManager.getGameLocalValue(gameId, 'launcher.fileConfig')
-
-    const errorMessage = await shell.openPath(fileConfig.path)
-
-    if (errorMessage) {
-      console.error(`Failed to launch file for game ${gameId}:`, errorMessage)
-      throw new Error(errorMessage)
+    const { fileConfig, kirikiriTouch } = await GameDBManager.getGameLocalValue(gameId, 'launcher')
+    if (!(await tryKirikiriLaunch(fileConfig, kirikiriTouch, streamed, skip))) {
+      if (skip()) return false
+      const errorMessage = await shell.openPath(fileConfig.path)
+      if (errorMessage) throw new Error(errorMessage)
     }
 
     // Startup Monitor
     await startMonitor(gameId)
+    return true
   } catch (error) {
     console.error(`Error in fileLauncher for game ${gameId}:`, error)
     throw error
   }
 }
 
-export async function urlLauncher(gameId: string): Promise<void> {
+export async function urlLauncher(gameId: string, skip: () => boolean): Promise<boolean> {
   try {
     const urlConfig = await GameDBManager.getGameLocalValue(gameId, 'launcher.urlConfig')
+    if (skip()) return false
 
     if (!urlConfig || !urlConfig.url) {
       throw new Error(`Invalid URL configuration for game ${gameId}`)
@@ -49,15 +54,17 @@ export async function urlLauncher(gameId: string): Promise<void> {
 
     // Startup Monitor
     await startMonitor(gameId)
+    return true
   } catch (err) {
     console.error(`Error in urlLauncher for game ${gameId}:`, err)
     throw err
   }
 }
 
-export async function scriptLauncher(gameId: string): Promise<void> {
+export async function scriptLauncher(gameId: string, skip: () => boolean): Promise<boolean> {
   try {
     const scriptConfig = await GameDBManager.getGameLocalValue(gameId, 'launcher.scriptConfig')
+    if (skip()) return false
 
     if (!scriptConfig || !scriptConfig.command || !Array.isArray(scriptConfig.command)) {
       throw new Error(`Invalid script configuration for game ${gameId}`)
@@ -89,6 +96,7 @@ export async function scriptLauncher(gameId: string): Promise<void> {
 
     // Startup Monitor
     await startMonitor(gameId)
+    return true
   } catch (err) {
     console.error(`Error in scriptLauncher for game ${gameId}:`, err)
     throw err

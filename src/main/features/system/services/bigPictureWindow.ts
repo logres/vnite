@@ -9,6 +9,10 @@ interface BigPictureState {
 let bigPicture: BigPictureState | undefined
 const observedWindows = new WeakSet<BrowserWindow>()
 
+export function isBigPictureActive(): boolean {
+  return !!bigPicture && !bigPicture.window.isDestroyed()
+}
+
 export function isBigPictureWindow(window: BrowserWindow): boolean {
   return bigPicture?.window === window && !window.isDestroyed()
 }

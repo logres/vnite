@@ -22,10 +22,18 @@ export async function launcherPreset(
   }
 }
 
-export async function launcher(gameId: string): Promise<void> {
+// URL handlers, regular controls and Big Picture can race before the
+// monitor knows about the first process. Claim the game before any await.
+const launching = new Set<string>()
+
+export async function launcher(gameId: string, stream?: AbortSignal): Promise<void> {
+  if (launching.has(gameId) || hasGameSession(gameId)) return
+  launching.add(gameId)
+  const skip = (): boolean => !!stream?.aborted || hasGameSession(gameId)
   try {
     const mode = await GameDBManager.getGameLocalValue(gameId, 'launcher.mode')
-    const mainWindow = BrowserWindow.getAllWindows()[0]
+    const windows = BrowserWindow.getAllWindows()
+    const mainWindow = windows.find(isBigPictureWindow) ?? windows[0]
     // The full-screen illustration stays behind the game, including splash
     // screens and the gap before a windowed game is scaled. Never put it on top.
     const fromBigPicture = mainWindow && isBigPictureWindow(mainWindow)
@@ -33,18 +41,32 @@ export async function launcher(gameId: string): Promise<void> {
       'general.hideWindowAfterGameStart'
     )
 
+    let launched: boolean
     if (mode === 'file') {
-      await fileLauncher(gameId)
+      launched = await fileLauncher(gameId, !!stream, skip)
     } else if (mode === 'url') {
-      await urlLauncher(gameId)
+      launched = await urlLauncher(gameId, skip)
     } else if (mode === 'script') {
-      await scriptLauncher(gameId)
+      launched = await scriptLauncher(gameId, skip)
+    } else throw new Error('Unknown launch mode')
+    if (!launched) {
+      if (stream?.aborted && !hasGameSession(gameId))
+        ipcManager.send('game:launch-failed', gameId, true)
+      return
     }
     if (hideWindowAfterGameStart && mainWindow && !fromBigPicture) {
-      await delay(1000) // Delay to improve user experience
-      // A short-lived game may have already exited and restored the window.
-      if (hasGameSession(gameId) && !mainWindow.isDestroyed() && !isBigPictureWindow(mainWindow))
-        mainWindow.hide()
+      // Do not hold the launch lock for the desktop's delayed hide. A
+      // short-lived game can exit and be started again during that second.
+      void delay(1000)
+        .then(() => {
+          if (
+            hasGameSession(gameId) &&
+            !mainWindow.isDestroyed() &&
+            !isBigPictureWindow(mainWindow)
+          )
+            mainWindow.hide()
+        })
+        .catch((error) => log.warn('[Launcher] Could not hide the window', error))
     }
     // Emit event after launching the game
     eventBus.emit(
@@ -58,7 +80,9 @@ export async function launcher(gameId: string): Promise<void> {
     )
     log.info(`[Launcher] Launched game ${gameId}`)
   } catch (error) {
-    ipcManager.send('game:launch-failed', gameId)
+    if (!hasGameSession(gameId)) ipcManager.send('game:launch-failed', gameId)
     log.error(`[Launcher] Failed to launch game ${gameId}`, error)
+  } finally {
+    launching.delete(gameId)
   }
 }

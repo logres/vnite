@@ -8,7 +8,7 @@ import {
 import { ReportExportRequest, ReportExportResponse } from '@appTypes/report'
 import { BatchUpdateGameMetadataProgress, OverallScanProgress } from '@appTypes/utils'
 import { ProgressInfo, UpdateCheckResult } from 'electron-updater'
-import type { GameMediaType, LauncherPresetApplyResult } from './models'
+import type { GameMediaType, KirikiriTouchInfo, LauncherPresetApplyResult } from './models'
 import type { MonitorStatus } from './monitor'
 import { BatchGameInfo, configDocs, configLocalDocs, gameDoc, GameTimerStatus } from './models'
 import { GameDatabaseStorageDetail, LocalDatabaseStorageReport } from './models/databaseInspector'
@@ -68,7 +68,7 @@ type MainIpcEvents =
       'app:switch-to-portable-mode': []
       'app:switch-to-normal-mode': []
 
-      'launcher:start-game': [gameId: string]
+      'launcher:start-game': [gameId: string, origin?: 'stream']
 
       // Database phase events
       'db:games-loaded': []
@@ -76,6 +76,8 @@ type MainIpcEvents =
   | {
       // Handler events (request-response communication from renderer to main)
       'monitor:get-status': () => MonitorStatus
+      'monitor:active-games': () => string[] | null
+      'monitor:resume-game': (gameId: string) => boolean
       'window:big-picture': (enabled: boolean) => void
       'window:is-visible': () => boolean
 
@@ -256,6 +258,7 @@ type MainIpcEvents =
       'importer:import-selected-steam-games': (games: SteamFormattedGameInfo[]) => number
 
       'launcher:select-preset': (presetId: string, gameId: string) => LauncherPresetApplyResult
+      'launcher:kirikiri-touch': (gameId: string, expectedPath: string) => KirikiriTouchInfo | null
 
       'toolbox:launch-tool': (tool: {
         path: string
@@ -436,7 +439,7 @@ type RendererIpcEvents = {
   'game:exiting': [gameId: string]
   'game:exited': [gameId: string]
   'game:start-from-url': [gameId: string]
-  'game:launch-failed': [gameId: string]
+  'game:launch-failed': [gameId: string, cancelled?: boolean]
 
   'importer:import-steam-games-progress': [
     {

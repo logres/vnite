@@ -22,6 +22,7 @@ import { startGame } from '~/utils'
 import {
   buildShelves,
   columns,
+  entryGame,
   pageSize,
   shelfCovers,
   navigate,
@@ -47,7 +48,7 @@ type Handler = (action: Exclude<BigPictureAction, 'menu'>) => boolean
 
 export function BigPictureButton(): React.JSX.Element {
   const { t } = useTranslation('game')
-  const { panel, phase, mounted, toggle, close } = usePictureTransition()
+  const { panel, phase, mounted, streamEntry, toggle, close } = usePictureTransition()
   const desktopGame =
     useMatch({
       from: '/library/games/$gameId/$groupId',
@@ -81,6 +82,7 @@ export function BigPictureButton(): React.JSX.Element {
         createPortal(
           <BigPicture
             desktopGame={desktopGame}
+            streamEntry={streamEntry}
             windowVisible={windowVisible}
             panel={panel}
             phase={phase}
@@ -116,6 +118,7 @@ function Clock(): React.JSX.Element {
 
 function BigPicture({
   desktopGame,
+  streamEntry,
   windowVisible,
   phase,
   panel,
@@ -124,6 +127,7 @@ function BigPicture({
   close
 }: {
   desktopGame: string
+  streamEntry: boolean
   windowVisible: boolean
   phase: PicturePhase
   panel: React.RefObject<HTMLDivElement | null>
@@ -138,10 +142,7 @@ function BigPicture({
   const paths = useGamePathStore((s) => s.paths)
   const [sort] = useConfigState('game.showcase.sort')
   const [privacy] = useConfigState('appearances.nsfwBlurLevel')
-  // Enter on the same game without navigating the desktop underneath. resolveFocus
-  // falls back to the first playable tile for hidden, missing or non-local games.
   const idle = phase === 'desktop'
-  const [focus, setFocus] = useState<Focus>({ id: desktopGame })
   const [shelfAnchor, setShelfAnchor] = useState<string>()
   const firstClick = useRef<HTMLButtonElement | null>(null)
   const collections = useGameCollectionStore((s) => s.documents)
@@ -150,7 +151,10 @@ function BigPicture({
   )
   const [hover, setHover] = useState('')
   const [muted, setMuted] = useState(() => localStorage.getItem('bigPicture.muted') === '1')
-  const anyRunning = useRunningGames((s) => s.runningGames.length > 0)
+  const runningGames = useRunningGames((s) => s.runningGames)
+  const monitorReady = useRunningGames((s) => s.initialized)
+  const entryPending = useRef(true)
+  const anyRunning = runningGames.length > 0
   function toggleMusic(): void {
     localStorage.setItem('bigPicture.muted', muted ? '0' : '1')
     setMuted(!muted)
@@ -158,7 +162,11 @@ function BigPicture({
   const [clean, setClean] = useState(false)
   const [pending, setPending] = useState(false)
   const [launchId, setLaunchId] = useState('')
-  const launching = useRef(false)
+  const launching = useRef<AbortController | null>(null)
+  useLayoutEffect(() => {
+    if (phase !== 'open') return
+    return () => launching.current?.abort()
+  }, [phase])
   const shelves = useMemo(() => {
     const local = ids.filter((id) => {
       const file = meta[id]?.gamePath
@@ -174,11 +182,19 @@ function BigPicture({
       { all: t('bigPicture.all'), frequent: t('bigPicture.frequent') }
     )
   }, [collections, ids, meta, paths, sort, t])
+  const [focus, setFocus] = useState<Focus>(() => ({
+    id: entryGame(
+      desktopGame,
+      streamEntry,
+      runningGames,
+      (key) => shelves[0].ids.includes(key) && !meta[key]?.hideFromRecentGames
+    )
+  }))
   const { id, shelf, index } = resolveFocus(focus, shelves)
   const library = !!focus.library
   const strip = useShelfMotion(id, library || phase !== 'open')
   const compact = library && shelf.ids.length <= columns
-  const running = useRunningGames((s) => s.runningGames.includes(id))
+  const running = runningGames.includes(id)
   // Only a launch from this shelf owns the transition. A failed launch and
   // game:exiting both remove the running id, revealing the controls immediately.
   const handingOff = phase === 'open' && !!launchId && launchId === id && (pending || running)
@@ -213,6 +229,7 @@ function BigPicture({
   }
   function select(next: Focus, action: Move | 'page'): void {
     if (launching.current || handingOff) return
+    entryPending.current = false
     setShelfAnchor(!library && action === 'confirm' ? visible[0] : undefined)
     setHover('')
     // A burst can arrive before React commits the previous input. Keep sound
@@ -254,21 +271,87 @@ function BigPicture({
     if (!idle && id !== focus.id) setFocus((prev) => ({ ...prev, id }))
   }, [id, focus.id, idle])
 
-  async function launch(): Promise<void> {
-    if (
-      !id ||
-      handingOff ||
-      launching.current ||
-      useRunningGames.getState().runningGames.includes(id)
-    )
+  // A prewarmed shelf may predate the stream, path checks or the initial
+  // process snapshot. Resolve only once, and never move after user input.
+  useLayoutEffect(() => {
+    if (idle) {
+      entryPending.current = true
       return
-    launching.current = true
+    }
+    if (!streamEntry || !entryPending.current || !loaded || !monitorReady) return
+    const target = entryGame(desktopGame, true, runningGames, (key) => {
+      const path = meta[key]?.gamePath
+      return (
+        !!path &&
+        ids.includes(key) &&
+        !meta[key]?.hideFromRecentGames &&
+        paths[path]?.valid !== false
+      )
+    })
+    const path = meta[target]?.gamePath
+    if (runningGames.includes(target) && path && paths[path]?.valid == null) return
+    entryPending.current = false
+    if (
+      target !== id &&
+      runningGames.includes(target) &&
+      shelves[0].ids.includes(target) &&
+      !meta[target]?.hideFromRecentGames
+    )
+      setFocus({ id: target })
+  }, [
+    idle,
+    streamEntry,
+    loaded,
+    monitorReady,
+    desktopGame,
+    runningGames,
+    meta,
+    ids,
+    paths,
+    id,
+    shelves
+  ])
+
+  async function launch(): Promise<void> {
+    if (!id || handingOff || launching.current) return
+    entryPending.current = false
+    // A stale Resume click must not become a new launch if the game exits
+    // between rendering the button and processing the input.
+    let resuming = running || useRunningGames.getState().runningGames.includes(id)
+    launching.current = new AbortController()
+    const { signal } = launching.current
     setHover('')
     setPending(true)
     panel.current?.focus({ preventScroll: true })
     try {
+      if (!resuming) {
+        const active = await ipcManager.invoke('monitor:active-games')
+        if (signal.aborted) return
+        if (!active && streamEntry) {
+          const { state } = await ipcManager.invoke('monitor:get-status')
+          if (signal.aborted) return
+          toast.info(
+            t(
+              state === 'unavailable'
+                ? 'sidebar:monitorStatus.unavailable'
+                : 'sidebar:monitorStatus.loading'
+            ),
+            { id: 'bp-monitor' }
+          )
+          return
+        }
+        resuming = !!active?.includes(id) || useRunningGames.getState().runningGames.includes(id)
+      }
+      if (resuming) {
+        const restored = await ipcManager.invoke('monitor:resume-game', id)
+        if (signal.aborted) return
+        if (restored) setLaunchId(id)
+        else toast.info(t('bigPicture.noWindow'), { id: 'bp-resume' })
+        return
+      }
       const path = meta[id].gamePath!
       const [valid] = await ipcManager.invoke('system:check-if-path-exist', [path])
+      if (signal.aborted) return
       if (!valid) {
         useGamePathStore.getState().setValidity(path, false)
         toast.error(t('utils:game.starting.pathInvalid'))
@@ -277,12 +360,14 @@ function BigPicture({
       if (panel.current?.dataset.phase === 'open') {
         setLaunchId(id)
         sounds.play('launch')
-        await startGame(id)
+        await startGame(id, { picture: { streamEntry, signal, path } })
       }
     } catch {
-      toast.error(t('utils:notifications.gameLaunchFailed'))
+      if (signal.aborted) return
+      if (resuming) toast.info(t('bigPicture.noWindow'), { id: 'bp-resume' })
+      else toast.error(t('utils:notifications.gameLaunchFailed'))
     } finally {
-      launching.current = false
+      launching.current = null
       setPending(false)
     }
   }
@@ -294,7 +379,10 @@ function BigPicture({
   }
 
   const touch = useTouchNavigation(panel, phase === 'open' && !pending, {
-    engage: () => setHover(''),
+    engage: () => {
+      entryPending.current = false
+      setHover('')
+    },
     launch: library || handingOff ? undefined : openCover,
     background: () => {
       if (handingOff) setLaunchId('')
@@ -318,6 +406,7 @@ function BigPicture({
 
   function handle(action: Exclude<BigPictureAction, 'menu'>): boolean {
     if (launching.current) return false
+    entryPending.current = false
     if (handingOff) {
       if (action === 'back' || action === 'escape') setLaunchId('')
       return false
@@ -355,6 +444,7 @@ function BigPicture({
   })
   function cover(key: string): React.JSX.Element {
     const name = title(key)
+    const playing = runningGames.includes(key)
     return (
       <button
         key={key}
@@ -362,7 +452,7 @@ function BigPicture({
         className="bp-tile"
         data-game={key}
         aria-pressed={key === id}
-        aria-label={name}
+        aria-label={playing ? name + ' · ' + t('bigPicture.running') : name}
         onPointerMove={(e) => {
           if (e.pointerType === 'mouse' && (e.movementX || e.movementY) && hover !== key)
             setHover(key)
@@ -380,6 +470,11 @@ function BigPicture({
       >
         <span className="bp-fallback">{name}</span>
         {!hideArt(key) && <GameArtwork id={key} mode="tile" />}
+        {playing && (
+          <span className="bp-running-mark" aria-hidden="true">
+            <span className="icon-[mdi--play]" />
+          </span>
+        )}
       </button>
     )
   }
@@ -554,23 +649,14 @@ function BigPicture({
           <section className="bp-info">
             <h1 aria-live="polite">{title(id)}</h1>
             {!library && (
-              <button
-                type="button"
-                className="bp-launch"
-                onClick={launch}
-                disabled={pending || running}
-              >
+              <button type="button" className="bp-launch" onClick={launch} disabled={pending}>
                 <span className="bp-play">
-                  <span
-                    className={
-                      pending || running ? 'icon-[mdi--progress-clock]' : 'icon-[mdi--play]'
-                    }
-                  />
+                  <span className={pending ? 'icon-[mdi--progress-clock]' : 'icon-[mdi--play]'} />
                 </span>
-                {pending
-                  ? t('bigPicture.launching')
-                  : running
-                    ? t('bigPicture.running')
+                {running
+                  ? t('bigPicture.resume')
+                  : pending
+                    ? t('bigPicture.launching')
                     : t('bigPicture.play')}
               </button>
             )}

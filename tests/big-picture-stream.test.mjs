@@ -133,3 +133,20 @@ test('late cleanup cannot resurrect a closed window', () => {
   h.session.request(false)
   assert.deepEqual(h.events, [])
 })
+
+test('disconnect cancels only outstanding launches from this stream, including a fast reconnect', () => {
+  const stream = new StreamSession()
+  assert.equal(stream.signal, undefined)
+  stream.request(true)
+  const first = stream.signal
+  assert.ok(first && !first.aborted)
+  stream.request(true)
+  assert.equal(stream.signal, first)
+  stream.request(false)
+  assert.equal(first.aborted, true)
+  assert.equal(stream.signal, undefined)
+  stream.request(true)
+  assert.notEqual(stream.signal, first)
+  assert.equal(stream.signal.aborted, false)
+  assert.equal(first.aborted, true)
+})

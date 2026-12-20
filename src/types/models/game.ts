@@ -139,6 +139,13 @@ export interface gameLocalDocs {
   [gameId: string]: gameLocalDoc
 }
 
+export type KirikiriTouchMode = 'auto' | 'mouse' | 'native'
+
+export interface KirikiriTouchInfo {
+  version: string
+  configured: boolean
+}
+
 export interface gameLocalDoc {
   _id: string
   path: {
@@ -150,6 +157,7 @@ export interface gameLocalDoc {
   }
   launcher: {
     mode: 'file' | 'url' | 'script'
+    kirikiriTouch?: KirikiriTouchMode
     fileConfig: {
       path: string
       args: string[]

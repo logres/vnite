@@ -240,6 +240,25 @@ html:has(> body > .bp) {
 .bp-tile img.bp-image {
   object-position: 50% 28% !important;
 }
+.bp-running-mark {
+  position: absolute;
+  z-index: 2;
+  left: 7%;
+  bottom: 6%;
+  display: grid;
+  place-items: center;
+  width: clamp(1.12em, 20%, 1.62em);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #10233b;
+  background: #c4f3ff;
+  box-shadow: 0 0.1em 0.4em #04142766;
+  pointer-events: none;
+}
+.bp-running-mark > span {
+  width: 76%;
+  height: 76%;
+}
 .bp-tile .bp-fallback {
   padding: 0.6em;
   overflow: hidden;

@@ -1,5 +1,7 @@
 {
   "bigPicture": {
+    "resume": "继续游戏",
+    "noWindow": "暂时无法切回游戏窗口",
     "effects": {
       "soft": "操作音效 · 轻柔",
       "normal": "操作音效 · 标准",
@@ -728,6 +730,13 @@
           "address": "链接地址",
           "browser": "浏览器",
           "defaultBrowser": "系统默认浏览器"
+        },
+        "touch": {
+          "title": "触控兼容",
+          "auto": "自动（仅串流）",
+          "configured": "自动（沿用游戏设置）",
+          "mouse": "模拟鼠标点击",
+          "native": "原生触控"
         },
         "magpie": {
           "scaling": "Magpie缩放",

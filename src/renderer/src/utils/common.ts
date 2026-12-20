@@ -165,13 +165,16 @@ export function stopGame(gameId: string): void {
   })
 }
 
-/**
- * Logic for starting the game
- */
+const startingGames = new Set<string>()
+type PictureLaunch = { streamEntry: boolean; signal: AbortSignal; path: string }
+
 export async function startGame(
   gameId: string,
-  navigate?: NavigateFn,
-  groupId: string = 'all'
+  {
+    navigate,
+    groupId = 'all',
+    picture
+  }: { navigate?: NavigateFn; groupId?: string; picture?: PictureLaunch } = {}
 ): Promise<void> {
   // Navigate to the game details page
   if (navigate) {
@@ -181,18 +184,29 @@ export async function startGame(
     })
   }
 
-  // Get the latest list of running games
-  const { runningGames, setRunningGames } = useRunningGames.getState()
+  // A second click/URL must not re-run an automatic save restore either.
+  if (startingGames.has(gameId) || useRunningGames.getState().runningGames.includes(gameId)) return
+  startingGames.add(gameId)
+  try {
+    await prepareLaunch(gameId, picture)
+  } finally {
+    startingGames.delete(gameId)
+  }
+}
 
+async function prepareLaunch(gameId: string, picture?: PictureLaunch): Promise<void> {
   const gameLocalStore = getGameLocalStore(gameId)
   const gameStore = getGameStore(gameId)
   const setGameLocalValue = gameLocalStore.getState().setValue
   const getGameLocalValue = gameLocalStore.getState().getValue
-  const setGameValue = gameStore.getState().setValue
   const getGameValue = gameStore.getState().getValue
 
   const gamePath = getGameLocalValue('path.gamePath')
-  const gamePathExists = (await ipcManager.invoke('system:check-if-path-exist', [gamePath]))[0]
+  // The shelf has just verified this path. Never open a desktop file picker
+  // on a disconnected display or launch a path changed during the handoff.
+  if (picture && (picture.signal.aborted || picture.path !== gamePath)) return
+  const gamePathExists =
+    picture || (await ipcManager.invoke('system:check-if-path-exist', [gamePath]))[0]
 
   if (!gamePathExists) {
     if (gamePath === '') toast.warning(i18next.t('utils:game.starting.pathRequired'))
@@ -235,6 +249,13 @@ export async function startGame(
 
   const autoRestoreSave = getGameValue('save.autoRestoreSave')
   if (autoRestoreSave) {
+    const active = await ipcManager.invoke('monitor:active-games')
+    if (
+      picture?.signal.aborted ||
+      active?.includes(gameId) ||
+      useRunningGames.getState().runningGames.includes(gameId)
+    )
+      return
     const saveList = getGameValue('save.saveList')
     const latestSaveId = Object.entries(saveList).reduce(
       (latest, [saveId, save]) => {
@@ -263,48 +284,22 @@ export async function startGame(
     }
   }
 
-  const launcherMode = getGameLocalValue('launcher.mode')
-
-  // Validating configurations against different modes
-  if (launcherMode === 'file') {
-    const launcherConfig = getGameLocalValue(`launcher.${launcherMode}Config`)
-    if (launcherConfig.path && launcherConfig.monitorMode && launcherConfig.monitorPath) {
-      ipcManager.send('launcher:start-game', gameId)
-      setRunningGames([...runningGames, gameId])
-      if (getGameValue('record.playStatus') === 'unplayed') {
-        setGameValue('record.playStatus', 'playing')
-      }
-    } else {
-      toast.error(i18next.t('utils:game.starting.runtimeError'))
-    }
-  } else if (launcherMode === 'script') {
-    const launcherConfig = getGameLocalValue(`launcher.${launcherMode}Config`)
-    if (
-      launcherConfig.command &&
-      launcherConfig.workingDirectory &&
-      launcherConfig.monitorMode &&
-      launcherConfig.monitorPath
-    ) {
-      setRunningGames([...runningGames, gameId])
-      ipcManager.send('launcher:start-game', gameId)
-      if (getGameValue('record.playStatus') === 'unplayed') {
-        setGameValue('record.playStatus', 'playing')
-      }
-    } else {
-      toast.error(i18next.t('utils:game.starting.runtimeError'))
-    }
-  } else if (launcherMode === 'url') {
-    const launcherConfig = getGameLocalValue(`launcher.${launcherMode}Config`)
-    if (launcherConfig.url && launcherConfig.monitorMode && launcherConfig.monitorPath) {
-      ipcManager.send('launcher:start-game', gameId)
-      setRunningGames([...runningGames, gameId])
-      if (getGameValue('record.playStatus') === 'unplayed') {
-        setGameValue('record.playStatus', 'playing')
-      }
-    } else {
-      toast.error(i18next.t('utils:game.starting.runtimeError'))
-    }
-  } else {
+  if (picture && (picture.signal.aborted || getGameLocalValue('path.gamePath') !== gamePath)) return
+  const launcher = getGameLocalValue('launcher')
+  const config = launcher[`${launcher.mode}Config`]
+  const valid =
+    (launcher.mode === 'file' && launcher.fileConfig.path) ||
+    (launcher.mode === 'script' &&
+      launcher.scriptConfig.command &&
+      launcher.scriptConfig.workingDirectory) ||
+    (launcher.mode === 'url' && launcher.urlConfig.url)
+  if (!valid || !config?.monitorMode || !config.monitorPath) {
     toast.error(i18next.t('utils:game.starting.runtimeError'))
+    return
   }
+
+  const { runningGames, setRunningGames } = useRunningGames.getState()
+  if (runningGames.includes(gameId)) return
+  ipcManager.send('launcher:start-game', gameId, picture?.streamEntry ? 'stream' : undefined)
+  setRunningGames([...runningGames, gameId])
 }

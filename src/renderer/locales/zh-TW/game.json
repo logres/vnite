@@ -1,5 +1,7 @@
 {
   "bigPicture": {
+    "resume": "繼續遊戲",
+    "noWindow": "暫時無法切回遊戲視窗",
     "effects": {
       "soft": "操作音效 · 輕柔",
       "normal": "操作音效 · 標準",
@@ -728,6 +730,13 @@
           "address": "連結地址",
           "browser": "瀏覽器",
           "defaultBrowser": "系統預設瀏覽器"
+        },
+        "touch": {
+          "title": "觸控相容性",
+          "auto": "自動（僅串流）",
+          "configured": "自動（沿用遊戲設定）",
+          "mouse": "模擬滑鼠點擊",
+          "native": "原生觸控"
         },
         "magpie": {
           "scaling": "Magpie縮放",

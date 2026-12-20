@@ -7,7 +7,7 @@ Open the gamepad button in the title bar or press **Start** while Vnite has focu
 | Start / Options | F11 | Enter or leave Big Picture |
 | D-pad or left stick | Arrow keys | Browse the shelf or move through the grid |
 | Y / Triangle or Up | Y or Up | Open the grid from the shelf |
-| A / Cross | Enter | Select a game in the grid or launch it from the shelf |
+| A / Cross | Enter | Select in the grid, play or resume from the shelf |
 | B / Circle | Right-click | Leave the grid or hide and restore the controls |
 | LB / RB | Q / E or Page Up / Page Down | Jump along the shelf or switch groups in the grid |
 | X / Square | X | Switch between background and poster |
@@ -34,6 +34,28 @@ On Windows, test a small window in the light theme under rendering load. Check t
 When you launch a game from Big Picture, the controls fade and the artwork stays fullscreen behind the game, even during a slow start. The desktop preference to hide Vnite after launch still applies in the regular view. If you return to Vnite while the game is running, click or tap the artwork, press Back or use Esc to recover the controls.
 
 Exit through the game’s own menu to return to the selected title. Big Picture restores its window after Vnite’s monitor detects the exit, even if the desktop setting for showing the window on exit is off. Some launchers keep a process alive after the game closes. Use the existing per-game monitor settings to select the process that represents the game session.
+
+## Returning to a running game
+
+A small play badge marks running games. Choose **Resume**, double-tap the cover, or confirm with the controller. Vnite looks for an existing window belonging to that game. A blocking dialog takes priority over the main window. If Windows cannot activate it, the shelf remains available and Vnite never starts another copy.
+
+When a stream opens Big Picture, the current running game is selected if available. Otherwise the most recent eligible running game is preferred. Games excluded from recent play are skipped for this shortcut. Opening Big Picture locally keeps the desktop selection. The shelf stays put if a process starts or exits while you are browsing.
+
+Ending the stream cancels pending launch requests. A game that already started keeps running. Reconnecting and choosing **Resume** leaves its save files alone. If the game was already open when Vnite started, the shelf uses the initial process list once it is available.
+
+On Windows, normal monitoring checks the known game processes while Big Picture or a stream is active. An exit prompts an early refresh of the process list, so the controls can return without waiting for the regular five-second scan. The existing monitor still determines when the last process has stopped, saves playtime and handles backups. Enhanced monitoring already receives process events.
+
+## Touch input for Kirikiri Z
+
+For supported Windows file launchers, look under **Properties → Launcher → Touch input**. Vnite reads the product name and numeric version in the executable. The [Kirikiri Z touch option](https://wamsoft.github.io/krkrz_dev/en/guide/CommandLine/) requires version 1.3 or newer. Detection is limited to the 1.x family.
+
+| Mode | Next launch |
+| --- | --- |
+| Auto | Emulate mouse clicks only when launching from Big Picture opened for streaming. Keep the game's settings if the adjacent `.cf`, `.cfu` or `savedata` user config specifies touch handling or a custom data path. |
+| Emulate mouse clicks | Pass `-ignoretouch=true` for this game, including local launches. |
+| Native touch | Pass `-ignoretouch=false` for this game. |
+
+Only an explicit mode change is saved to the local library. No game files are written. The setting is hidden for older engines, unidentified files, shortcuts, custom arguments, scripts and URLs. Vnite's menu gestures, Windows input settings and Magpie profiles are unaffected.
 
 ## Interface sounds
 

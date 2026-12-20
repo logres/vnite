@@ -2,11 +2,13 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
 interface RunningGamesState {
+  initialized: boolean
   runningGames: string[]
   setRunningGames: (value: string[]) => void
 }
 
 export const useRunningGames = create<RunningGamesState>((set) => ({
+  initialized: false,
   runningGames: [],
   setRunningGames: (runningGames): void => {
     set({ runningGames })

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildShelves,
+  entryGame,
   navigate,
   resolveFocus
 } from '../src/renderer/src/components/BigPicture/navigation.ts'
@@ -101,4 +102,16 @@ test('partial rows wrap by column across pages; deleted titles and empty librari
     ).id,
     ''
   )
+})
+
+test('only a stream entry highlights the last running game that can be shown', () => {
+  const allowed = new Set(['first', 'latest'])
+  const canResume = allowed.has.bind(allowed)
+  const live = ['first', 'latest', 'hidden', 'removed']
+  assert.equal(entryGame('other', true, live, canResume), 'latest')
+  assert.equal(entryGame('first', true, live, canResume), 'first')
+  assert.equal(entryGame('other', false, live, canResume), 'other')
+  assert.equal(entryGame('other', true, ['hidden'], canResume), 'other')
+  assert.equal(entryGame('other', true, [], canResume), 'other')
+  assert.deepEqual(live, ['first', 'latest', 'hidden', 'removed'])
 })

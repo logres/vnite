@@ -93,7 +93,7 @@ export function GameNav({
     event.preventDefault()
     event.stopPropagation()
     if (event.shiftKey || event.ctrlKey) return
-    startGame(gameId, navigate, groupId)
+    startGame(gameId, { navigate, groupId })
   }
 
   const handleGameClick = (event: React.MouseEvent): void => {
