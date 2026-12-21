@@ -158,6 +158,8 @@ export interface gameLocalDoc {
   launcher: {
     mode: 'file' | 'url' | 'script'
     kirikiriTouch?: KirikiriTouchMode
+    // Opt-in is bound to the selected executable, even with folder monitoring.
+    touchClickPath?: string
     fileConfig: {
       path: string
       args: string[]

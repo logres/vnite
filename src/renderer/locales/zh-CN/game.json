@@ -732,6 +732,8 @@
           "defaultBrowser": "系统默认浏览器"
         },
         "touch": {
+          "extend": "延长轻点",
+          "extendHint": "轻点只高亮时开启，仅在此游戏位于前台时生效。",
           "title": "触控兼容",
           "auto": "自动（仅串流）",
           "configured": "自动（沿用游戏设置）",

@@ -732,6 +732,8 @@
           "defaultBrowser": "系統預設瀏覽器"
         },
         "touch": {
+          "extend": "延長輕點",
+          "extendHint": "輕點只反白時開啟，僅在此遊戲位於前景時生效。",
           "title": "觸控相容性",
           "auto": "自動（僅串流）",
           "configured": "自動（沿用遊戲設定）",

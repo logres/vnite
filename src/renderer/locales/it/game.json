@@ -460,6 +460,8 @@
           "defaultBrowser": ""
         },
         "touch": {
+          "extend": "Prolunga il tocco",
+          "extendHint": "Utile se il tocco evidenzia solo il pulsante. Vale solo quando questo gioco è in primo piano.",
           "title": "Input tattile",
           "auto": "Auto (solo in streaming)",
           "configured": "Auto (impostazioni del gioco)",

@@ -22,11 +22,13 @@ function normalizeGamePath(path: string): string {
 
 // normalized monitor path (directory, executable path, or filename) -> game ID.
 const known = new Map<string, string>()
+const touchClicks = new Map<string, string>()
 const running = new Map<string, { id: string; pid: number; path: string }>()
 
 // Setup the path index from local game documents; running records survive replacement.
 export function replace(docs: gameLocalDoc[]): void {
   known.clear()
+  touchClicks.clear()
   for (const doc of docs) updateKnownGame(doc._id, doc)
 }
 
@@ -36,6 +38,16 @@ export function updateKnownGame(gameId: string, doc?: gameLocalDoc): void {
   if (!doc) return
   const pair = getLocalGamePair(doc)
   if (pair) add(pair[1], pair[0])
+  const selected = doc.launcher?.touchClickPath
+  if (
+    pair &&
+    doc.launcher.mode === 'file' &&
+    typeof selected === 'string' &&
+    selected === doc.launcher.fileConfig?.path &&
+    /^[a-z]:[\\/].+\.exe$/i.test(selected)
+  ) {
+    touchClicks.set(gameId, normalizeGamePath(selected))
+  }
 }
 
 function getLocalGamePair(doc: gameLocalDoc): [string, string] | undefined {
@@ -61,6 +73,7 @@ function add(path: string, id: string): void {
 }
 
 export function remove(id: string, preserveRunning: boolean): void {
+  touchClicks.delete(id)
   for (const [path, gameId] of known) if (gameId === id) known.delete(path)
   if (!preserveRunning) for (const [key, game] of running) if (game.id === id) running.delete(key)
 }
@@ -79,6 +92,14 @@ export function find(pid: number): { id: string; pid: number; path: string } | u
 // is still being loaded. Do not let a second launch slip through that gap.
 export function observedGameIds(): string[] {
   return [...new Set(Array.from(running.values(), (game) => game.id))]
+}
+
+export function touchClickTargets(): ProcessObservation[] {
+  const targets: ProcessObservation[] = []
+  for (const { id, pid, path } of running.values()) {
+    if (touchClicks.get(id) === path) targets.push({ pid, path })
+  }
+  return targets
 }
 
 export function observeProcess(message: {

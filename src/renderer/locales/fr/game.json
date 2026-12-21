@@ -457,6 +457,8 @@
           "defaultBrowser": ""
         },
         "touch": {
+          "extend": "Prolonger les appuis",
+          "extendHint": "Si un appui ne fait que surligner un bouton. Actif uniquement quand ce jeu est au premier plan.",
           "title": "Entrée tactile",
           "auto": "Auto (en streaming uniquement)",
           "configured": "Auto (réglages du jeu)",

@@ -732,6 +732,8 @@
           "defaultBrowser": "System Default Browser"
         },
         "touch": {
+          "extend": "Extend taps",
+          "extendHint": "For taps that only highlight a button. Applies while this game is in front.",
           "title": "Touch input",
           "auto": "Auto (streaming only)",
           "configured": "Auto (game settings)",

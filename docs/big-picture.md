@@ -57,6 +57,14 @@ For supported Windows file launchers, look under **Properties → Launcher → T
 
 Only an explicit mode change is saved to the local library. No game files are written. The setting is hidden for older engines, unidentified files, shortcuts, custom arguments, scripts and URLs. Vnite's menu gestures, Windows input settings and Magpie profiles are unaffected.
 
+## Taps that only highlight a button
+
+On Windows, open **Properties → Launcher → Extend taps** for the affected game. Leave this off for titles that already handle taps. The setting is local, applies to a single saved executable and works in desktop and streaming sessions. The process monitor must see that executable. A launcher that hands off to a different game process will need a direct file entry.
+
+Some games sample the left button once per frame. Windows can deliver both mouse events for a touch between frames. While the opted-in game is in front, Vnite uses a desktop-wide low-level mouse hook to identify a stationary touch-generated mouse press and release in that game's client area. If they arrive within 24 ms of each other, Vnite passes the original press through and delays just the release by about 64 ms. The worker ignores mouse and pen clicks and leaves the cursor in place. It stores no input history. Switching applications, exiting the game or disabling the setting removes the hook.
+
+This option requires Windows touch-to-mouse promotion. It skips elevated games, swapped primary buttons and windows smaller than 480 × 320. Use it for missed taps. It cannot correct misaligned coordinates, fix duplicated images or make a remote client send touch events. If a game relies on rapid repeated taps, turn this option off and compare.
+
 ## Interface sounds
 
 The speaker controls navigation sounds. The music note controls the soundtrack. On the first entry after upgrading, an existing music mute keeps both silent. After that, the two settings are saved independently on this computer.
