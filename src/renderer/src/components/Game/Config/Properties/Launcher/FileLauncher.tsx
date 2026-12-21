@@ -17,6 +17,7 @@ import { Separator } from '~/components/ui/separator'
 import { Switch } from '~/components/ui/switch'
 import { useGameLocalState } from '~/hooks'
 import { cn } from '~/utils'
+import { GameTouchSettings } from './GameTouchSettings'
 
 export interface FileLauncherHandle {
   save: () => Promise<void>
@@ -239,6 +240,7 @@ function FileLauncherComponent(
                 {t('detail.properties.launcher.touch.extendHint')}
               </span>
             </div>
+            <GameTouchSettings key={path} gameId={gameId} path={path} />
           </>
         )}
     </>

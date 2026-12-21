@@ -9,6 +9,7 @@ import { cn } from '~/utils'
 import { RandomFilter } from './randomFilter'
 import { ToolboxSection } from './ToolboxSection'
 import { LauncherPresetSection } from './LauncherPresetSection'
+import { GestureDefaults } from './GestureDefaults'
 
 export function Advanced(): React.JSX.Element {
   const { t } = useTranslation('config')
@@ -96,6 +97,8 @@ export function Advanced(): React.JSX.Element {
         <ToolboxSection />
 
         <LauncherPresetSection />
+
+        {window.electron.process.platform === 'win32' && <GestureDefaults />}
 
         <RandomFilter />
       </div>

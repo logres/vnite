@@ -141,6 +141,35 @@ export interface gameLocalDocs {
 
 export type KirikiriTouchMode = 'auto' | 'mouse' | 'native'
 
+export type TouchGestureAction =
+  | 'off'
+  | 'wheelUp'
+  | 'wheelDown'
+  | 'backspace'
+  | 'pageUp'
+  | 'pageDown'
+  | 'rightClick'
+  | 'escape'
+
+export interface TouchGestureProfile {
+  enabled: boolean
+  swipeUp: TouchGestureAction
+  swipeDown: TouchGestureAction
+  twoFingerTap: TouchGestureAction
+}
+
+export const DEFAULT_TOUCH_GESTURES: Readonly<TouchGestureProfile> = {
+  enabled: false,
+  swipeUp: 'wheelUp',
+  swipeDown: 'off',
+  twoFingerTap: 'rightClick'
+}
+
+export interface GameTouchGestures extends TouchGestureProfile {
+  path: string
+  viaTracker?: true
+}
+
 export interface KirikiriTouchInfo {
   version: string
   configured: boolean
@@ -160,6 +189,7 @@ export interface gameLocalDoc {
     kirikiriTouch?: KirikiriTouchMode
     // Opt-in is bound to the selected executable, even with folder monitoring.
     touchClickPath?: string
+    touchGestures?: GameTouchGestures | null
     fileConfig: {
       path: string
       args: string[]

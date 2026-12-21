@@ -2,6 +2,8 @@ import {
   DEFAULT_CONFIG_VALUES,
   TimerStatus,
   type configDocs,
+  type configLocalDocs,
+  type TouchGestureProfile,
   type gameLocalDoc,
   type GameTimerStatus
 } from '@appTypes/models'
@@ -55,22 +57,18 @@ let foregroundUpdate: Promise<void> = Promise.resolve()
 let pendingEvents: GameEvent[] = []
 let flushing: Promise<void> | undefined
 
-let tapTargets: games.ProcessObservation[] = []
+let tapTargets: games.TouchTarget[] = []
+let gestureDefaults: TouchGestureProfile | undefined
 
 function syncTouchClicks(): void {
   if (process.platform !== 'win32') return
-  const next = monitorStarted ? games.touchClickTargets() : []
-  if (
-    next.length === tapTargets.length &&
-    next.every(({ pid, path }, i) => tapTargets[i].pid === pid && tapTargets[i].path === path)
-  ) {
-    return
-  }
+  const next = monitorStarted ? games.touchClickTargets(gestureDefaults) : []
+  if (games.sameTouchTargets(tapTargets, next)) return
   try {
     native.setTouchClickTargets(next)
     tapTargets = next
   } catch (error) {
-    log.warn('[Monitor] Touch click compatibility unavailable', error)
+    log.warn('[Monitor] Game touch controls unavailable', error)
   }
 }
 
@@ -82,12 +80,14 @@ export async function setupProcessMonitor(): Promise<void> {
   monitorStarted = true
 
   try {
-    const [allLocalGames, general] = await Promise.all([
+    const [allLocalGames, general, gestures] = await Promise.all([
       GameDBManager.getAllGamesLocal(),
-      ConfigDBManager.getConfigValue('general')
+      ConfigDBManager.getConfigValue('general'),
+      ConfigDBManager.getConfigLocalValue('game.launcher.touchGestures').catch(() => undefined)
     ])
 
     // Apply the initial snapshot before subscribing to subsequent database changes.
+    gestureDefaults = gestures
     games.replace(Object.values(allLocalGames))
 
     foregroundWaitTime =
@@ -101,6 +101,9 @@ export async function setupProcessMonitor(): Promise<void> {
       if (change.dbName === 'game-local') {
         const doc = change.data._deleted ? undefined : (change.data as gameLocalDoc)
         games.updateKnownGame(change.docId, doc)
+        syncTouchClicks()
+      } else if (change.dbName === 'config-local' && change.docId === 'game') {
+        gestureDefaults = (change.data as configLocalDocs['game']).launcher?.touchGestures
         syncTouchClicks()
       } else if (change.dbName === 'config' && change.docId === 'general') {
         const config = change.data as configDocs['general']

@@ -1,6 +1,12 @@
 import { defaultReportExportOptions, type ReportExportOptions } from '../report'
 import { DEFAULT_LOCAL_UPSCALER_CONFIG, type LocalUpscalerConfig } from '../utils/upscaler'
-import { DEFAULT_PLAY_STATUS_ORDER, type gameDoc, type GameSortField } from './game'
+import {
+  DEFAULT_PLAY_STATUS_ORDER,
+  DEFAULT_TOUCH_GESTURES,
+  type TouchGestureProfile,
+  type gameDoc,
+  type GameSortField
+} from './game'
 import type { LauncherPreset } from './launcherPreset'
 
 export enum NSFWBlurLevel {
@@ -301,6 +307,7 @@ export interface configLocalDocs {
   game: {
     launcher: {
       presets: LauncherPreset[]
+      touchGestures?: TouchGestureProfile
     }
     linkage: {
       localeEmulator: {
@@ -605,7 +612,8 @@ export const DEFAULT_CONFIG_LOCAL_VALUES: Readonly<configLocalDocs> = {
   },
   game: {
     launcher: {
-      presets: [] as LauncherPreset[]
+      presets: [] as LauncherPreset[],
+      touchGestures: DEFAULT_TOUCH_GESTURES
     },
     linkage: {
       localeEmulator: {

@@ -57,11 +57,30 @@ For supported Windows file launchers, look under **Properties → Launcher → T
 
 Only an explicit mode change is saved to the local library. No game files are written. The setting is hidden for older engines, unidentified files, shortcuts, custom arguments, scripts and URLs. Vnite's menu gestures, Windows input settings and Magpie profiles are unaffected.
 
+## Touch gestures in older games
+
+Open **Properties → Launcher → Game gestures** for a Windows game. Streaming clients must transmit native touch contacts. These controls are separate from swipes in the Big Picture menu.
+
+For a shortcut, keep the launch path and set tracking to **File**. Select the game executable that receives input. A folder or process name alone cannot identify a shortcut's target. URL and script launchers can also use an explicitly tracked executable and require per-game opt-in.
+
+| Gesture | Initial action |
+| --- | --- |
+| Tap | Left click on release. Enable **Extend taps** to hold it for about 64 ms. |
+| Swipe up | Wheel up. If the game uses a key for its backlog, select Backspace or Page Up. |
+| Swipe down | Off. Assign wheel down or a key if needed. |
+| Two-finger tap | Right click at the midpoint. Both fingers must lift within 240 ms. |
+
+The local library default under **Settings → Advanced** starts off. Each game can override it, including an explicit opt-out. Use the restore icon to clear a game's override. Reconfirm the override after changing executables. Games explicitly configured for native KiriKiri touch skip the library default.
+
+While the matched executable is in front, a non-activating input window covers its client area. Vnite reads touch contacts there and uses a low-level mouse hook to distinguish mouse activity. It waits for release before sending a click, wheel event or key, so swiping up does not also advance the dialogue. Horizontal slider drags begin after a short delay. Clicks and drags move the pointer. Wheel messages go directly to the game window under the touch. Switching focus or resizing the game cancels the current gesture. Vnite stores no input history.
+
+Leave this off for games that need native multitouch, pen or long-press input. A streaming device that releases both contacts in one injected frame may look like a cancelled gesture. Exclusive fullscreen and scaling overlays can prevent the input window from receiving touches. Elevated games, swapped primary buttons and clients smaller than 480 × 320 are skipped.
+
 ## Taps that only highlight a button
 
 On Windows, open **Properties → Launcher → Extend taps** for the affected game. Leave this off for titles that already handle taps. The setting is local, applies to a single saved executable and works in desktop and streaming sessions. The process monitor must see that executable. A launcher that hands off to a different game process will need a direct file entry.
 
-Some games sample the left button once per frame. Windows can deliver both mouse events for a touch between frames. While the opted-in game is in front, Vnite uses a desktop-wide low-level mouse hook to identify a stationary touch-generated mouse press and release in that game's client area. If they arrive within 24 ms of each other, Vnite passes the original press through and delays just the release by about 64 ms. The worker ignores mouse and pen clicks and leaves the cursor in place. It stores no input history. Switching applications, exiting the game or disabling the setting removes the hook.
+Some games sample the left button once per frame. Windows can deliver both mouse events for a touch between frames. With **Extend taps** alone, Vnite uses a desktop-wide low-level mouse hook while the opted-in game is in front to identify a stationary touch-generated mouse press and release in that game's client area. If they arrive within 24 ms of each other, Vnite passes the original press through and delays just the release by about 64 ms. The worker ignores mouse and pen clicks and leaves the cursor in place. It stores no input history. Switching applications, exiting the game or disabling the setting removes the hook.
 
 This option requires Windows touch-to-mouse promotion. It skips elevated games, swapped primary buttons and windows smaller than 480 × 320. Use it for missed taps. It cannot correct misaligned coordinates, fix duplicated images or make a remote client send touch events. If a game relies on rapid repeated taps, turn this option off and compare.
 

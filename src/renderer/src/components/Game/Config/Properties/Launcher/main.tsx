@@ -17,6 +17,7 @@ import { Switch } from '~/components/ui/switch'
 import { useConfigLocalState, useGameLocalState } from '~/hooks'
 import { cn } from '~/utils'
 import { FileLauncher, FileLauncherHandle } from './FileLauncher'
+import { GameTouchSettings } from './GameTouchSettings'
 import { PresetSelecter } from './PresetSelecter'
 import { ScriptLauncher, ScriptLauncherHandle } from './ScriptLauncher'
 import { UrlLauncher, UrlLauncherHandle } from './UrlLauncher'
@@ -35,6 +36,13 @@ function LauncherComponent(
   const [fileConfig] = useGameLocalState(gameId, 'launcher.fileConfig')
   const [urlConfig] = useGameLocalState(gameId, 'launcher.urlConfig')
   const [scriptConfig] = useGameLocalState(gameId, 'launcher.scriptConfig')
+  const tracker = { file: fileConfig, url: urlConfig, script: scriptConfig }[mode]
+  const executable = /^[a-z]:[\\/].+\.exe$/i
+  const viaTracker = mode !== 'file' || !executable.test(fileConfig.path)
+  const target =
+    tracker?.monitorMode === 'file' && executable.test(tracker.monitorPath)
+      ? tracker.monitorPath
+      : ''
   const [useMagpie, setUseMagpie] = useGameLocalState(gameId, 'launcher.useMagpie')
   const [magpiePath, setMagpiePath] = useConfigLocalState('game.linkage.magpie.path')
   const shouldPromptUserToSetGamePath =
@@ -124,6 +132,14 @@ function LauncherComponent(
               {mode === 'file' && <FileLauncher gameId={gameId} ref={fileRef} />}
               {mode === 'url' && <UrlLauncher gameId={gameId} ref={urlRef} />}
               {mode === 'script' && <ScriptLauncher gameId={gameId} ref={scriptRef} />}
+              {window.electron.process.platform === 'win32' && viaTracker && (
+                <GameTouchSettings
+                  gameId={gameId}
+                  path={target}
+                  viaTracker
+                  manualOnly={mode !== 'file'}
+                />
+              )}
 
               <div className={cn('col-span-2')}>
                 <Separator />

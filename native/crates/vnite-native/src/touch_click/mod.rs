@@ -1,6 +1,7 @@
-//! Opt-in compatibility for games which poll the left mouse button each frame.
-//! Windows may promote a tap to down + up within one frame. Keep that down
-//! intact and defer only its matching up. Never move the cursor or click twice.
+//! Per-executable game touch controls. Tap extension alone only delays a matching
+//! promoted release. A separately enabled gesture surface owns touch contacts.
+mod gesture;
+mod layer;
 mod policy;
 
 use policy::{from_touch, ClickGate, Contact, ReleaseOrder};
@@ -13,7 +14,7 @@ use std::{
 };
 use vnite_win32::{query_process_path, HandleGuard};
 use windows::Win32::{
-  Foundation::{HANDLE, HWND, LPARAM, LRESULT, RECT, WAIT_FAILED, WAIT_TIMEOUT, WPARAM},
+  Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_FAILED, WAIT_TIMEOUT, WPARAM},
   Graphics::Gdi::ScreenToClient,
   Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
   System::{
@@ -37,6 +38,10 @@ use windows::Win32::{
 pub struct TouchClickTarget {
   pub pid: u32,
   pub path: String,
+  pub extend_taps: Option<bool>,
+  pub swipe_up: Option<String>,
+  pub swipe_down: Option<String>,
+  pub two_finger_tap: Option<String>,
 }
 
 type Targets = Vec<TouchClickTarget>;
@@ -82,12 +87,26 @@ pub fn set_targets(targets: Vec<TouchClickTarget>) -> napi::Result<()> {
 struct Game {
   pid: u32,
   process: HandleGuard,
+  extend: bool,
+  gestures: Option<gesture::Map>,
 }
 
 impl Game {
   // Keep the process handle to distinguish an exit followed by PID reuse.
   fn open(target: TouchClickTarget) -> Option<Self> {
     if target.pid == 0 || !target.path.to_lowercase().ends_with(".exe") {
+      return None;
+    }
+    // Older callers provide just pid + path for tap extension.
+    let extend = target.extend_taps.unwrap_or(
+      target.swipe_up.is_none() && target.swipe_down.is_none() && target.two_finger_tap.is_none(),
+    );
+    let gestures = gesture::Map::parse(
+      target.swipe_up.as_deref().unwrap_or("off"),
+      target.swipe_down.as_deref().unwrap_or("off"),
+      target.two_finger_tap.as_deref().unwrap_or("off"),
+    );
+    if !extend && gestures.is_none() {
       return None;
     }
     unsafe {
@@ -118,6 +137,8 @@ impl Game {
       (elevation.TokenIsElevated == 0).then_some(Self {
         pid: target.pid,
         process,
+        extend,
+        gestures,
       })
     }
   }
@@ -128,6 +149,8 @@ struct Focus {
   window: HWND,
   process: HANDLE,
   pid: u32,
+  extend: bool,
+  gestures: Option<gesture::Map>,
 }
 
 thread_local! {
@@ -140,7 +163,8 @@ fn match_window(games: &[Game]) -> Option<Focus> {
     let window = GetForegroundWindow();
     let mut pid = 0;
     GetWindowThreadProcessId(window, Some(&mut pid));
-    let process = games.iter().find(|g| g.pid == pid)?.process.0;
+    let game = games.iter().find(|g| g.pid == pid)?;
+    let process = game.process.0;
     let mut rect = RECT::default();
     GetClientRect(window, &mut rect).ok()?;
     // Some engines give an input-indicator overlay the same size and PID as the game.
@@ -159,26 +183,28 @@ fn match_window(games: &[Game]) -> Option<Focus> {
       window,
       process,
       pid,
+      extend: game.extend,
+      gestures: game.gestures,
     })
   }
 }
 
 // WH_MOUSE_LL supplies per-monitor coordinates. Windows can restore a
 // different DPI context on callback entry even on a per-monitor thread.
-fn over_game(focus: Focus, data: &MSLLHOOKSTRUCT) -> bool {
+fn game_at(focus: Focus, point: POINT) -> Option<HWND> {
   unsafe {
     if GetForegroundWindow() != focus.window
       || WaitForSingleObject(focus.process, 0) != WAIT_TIMEOUT
     {
-      return false;
+      return None;
     }
     let previous = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if previous.0.is_null() {
-      return false;
+      return None;
     }
-    let hit = WindowFromPhysicalPoint(data.pt);
+    let hit = WindowFromPhysicalPoint(point);
     let mut pid = 0;
-    let mut client = data.pt;
+    let mut client = point;
     let mut rect = RECT::default();
     let ok = GetAncestor(hit, GA_ROOT) == focus.window
       && GetWindowThreadProcessId(hit, Some(&mut pid)) != 0
@@ -188,14 +214,14 @@ fn over_game(focus: Focus, data: &MSLLHOOKSTRUCT) -> bool {
       && (0..rect.right).contains(&client.x)
       && (0..rect.bottom).contains(&client.y);
     let _ = SetThreadDpiAwarenessContext(previous);
-    ok
+    ok.then_some(hit)
   }
 }
 
 fn touch(data: &MSLLHOOKSTRUCT) -> Option<Contact> {
   let source = data.dwExtraInfo as u32;
   let focus = FOCUS.get()?;
-  if !from_touch(source) || !over_game(focus, data) {
+  if !focus.extend || !from_touch(source) || game_at(focus, data.pt).is_none() {
     return None;
   }
   Some(Contact {
@@ -210,6 +236,15 @@ fn touch(data: &MSLLHOOKSTRUCT) -> Option<Contact> {
 // WH_MOUSE_LL runs on our message thread. No JS, I/O, timers or sleeps in the callback.
 unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
   let message = w.0 as u32;
+  if code == HC_ACTION as i32 && FOCUS.get().is_some_and(|focus| focus.gestures.is_some()) {
+    let data = &*(l.0 as *const MSLLHOOKSTRUCT);
+    if data.dwExtraInfo == layer::TAG {
+      return CallNextHookEx(None, code, w, l);
+    }
+    if data.dwExtraInfo != RELEASE_TAG && !from_touch(data.dwExtraInfo as u32) {
+      layer::mouse_activity(message);
+    }
+  }
   if code == HC_ACTION as i32 && matches!(message, WM_LBUTTONDOWN | WM_LBUTTONUP) {
     let data = &*(l.0 as *const MSLLHOOKSTRUCT);
     if message == WM_LBUTTONUP
@@ -270,20 +305,24 @@ fn send_up() -> bool {
   }
 }
 
-struct Hook(HHOOK);
+struct Hook(HHOOK, Option<layer::Surface>);
 impl Hook {
   fn install(focus: Focus) -> Option<Self> {
     unsafe {
       let module = GetModuleHandleW(None).ok()?;
       let hook = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse), Some(module.into()), 0).ok()?;
       FOCUS.set(Some(focus));
-      Some(Self(hook))
+      let surface = focus
+        .gestures
+        .and_then(|map| layer::Surface::open(focus, map));
+      Some(Self(hook, surface))
     }
   }
 }
 
 impl Drop for Hook {
   fn drop(&mut self) {
+    drop(self.1.take());
     unsafe {
       let _ = UnhookWindowsHookEx(self.0);
     }
@@ -347,6 +386,9 @@ fn pump(
           drop(hook.take());
           hook = focus.and_then(Hook::install);
         }
+        if let Some(surface) = hook.as_mut().and_then(|h| h.1.as_mut()) {
+          surface.refresh();
+        }
         next_check = Instant::now() + Duration::from_millis(50);
       }
 
@@ -364,7 +406,14 @@ fn pump(
       unsafe {
         // PeekMessage dispatches the nonqueued low-level callbacks on this thread.
         let mut msg = MSG::default();
-        let _ = PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE);
+        let ready = PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool();
+        let mut next_wake = 50;
+        if let Some(surface) = hook.as_mut().and_then(|h| h.1.as_mut()) {
+          if ready {
+            surface.message(&msg);
+          }
+          next_wake = surface.tick();
+        }
         for ticket in failures.try_iter() {
           if ticket == ORDER.ticket() {
             let mut gate = GATE.get();
@@ -383,11 +432,11 @@ fn pump(
           Err(mpsc::TryRecvError::Empty) => {}
           Err(_) => return,
         }
-        let timeout = GATE.get().deadline().map_or(50, |due| {
+        let timeout = GATE.get().deadline().map_or(next_wake, |due| {
           due
             .saturating_duration_since(Instant::now())
             .as_millis()
-            .min(50) as u32
+            .min(next_wake.into()) as u32
             + 1
         });
         if MsgWaitForMultipleObjectsEx(None, timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
