@@ -6,7 +6,7 @@ import { cn, createAttachmentUrl } from '~/utils'
 interface GameImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> {
   gameId: string
   type: 'background' | 'cover' | 'icon' | 'logo' | string
-  onUpdated?: () => void
+  onUpdated?: (image: HTMLImageElement) => void
   fallback?: React.ReactNode
   fit?: 'cover' | 'contain'
   forceSmartCrop?: boolean
@@ -133,10 +133,10 @@ export const GameImage: React.FC<GameImageProps> = ({
           objectPosition
         }}
         decoding={variant ? 'async' : 'auto'}
-        onLoad={() => {
+        onLoad={(e) => {
           setIsLoaded(true)
           smartCrop()
-          onUpdated?.()
+          onUpdated?.(e.currentTarget)
           clearMaskOverlay()
         }}
         onError={(e) => {

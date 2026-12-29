@@ -1,6 +1,6 @@
 import { NSFWBlurLevel } from '@appTypes/models'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { type CSSProperties, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HoverCardAnimation } from '~/components/animations/HoverCard'
 import { GameNavCM } from '~/components/contextMenu/GameNavCM'
@@ -19,6 +19,7 @@ import { useRunningGames } from '~/pages/Library/store'
 import { useGameRegistry } from '~/stores/game'
 import { cn, navigateToGame } from '~/utils'
 import { PlayButton } from './PlayButton'
+import './featured.css'
 
 export function BigGamePoster({
   gameId,
@@ -54,16 +55,23 @@ export function BigGamePoster({
   const obfuscatedName = stringToBase64(name).slice(0, name.length)
   const hideTitle = nsfw && nsfwBlurLevel >= NSFWBlurLevel.BlurImageAndTitle
   const blur = nsfw && nsfwBlurLevel >= NSFWBlurLevel.BlurImage
+  const [ratio, setRatio] = useState(16 / 9)
+  const measure = featured
+    ? (image: HTMLImageElement): void => {
+        if (image.naturalWidth && image.naturalHeight)
+          setRatio(image.naturalWidth / image.naturalHeight)
+      }
+    : undefined
   const posterImageClassName = cn(
-    'cursor-pointer select-none object-cover rounded-lg bg-accent/30',
-    featured ? 'w-full h-full' : 'h-[222px] aspect-[3/2]',
+    'cursor-pointer select-none bg-accent/30',
+    featured ? 'w-full h-full' : 'h-[222px] aspect-[3/2] rounded-lg',
     className
   )
   const titleFallback = featured ? (
     <GameImage
       gameId={gameId}
       type="cover"
-      variant="preview"
+      onUpdated={measure}
       fit="contain"
       className="w-full h-full"
       blur={blur}
@@ -102,19 +110,26 @@ export function BigGamePoster({
             <div
               className={cn(
                 'rounded-lg shadow-md',
-                'transition-all duration-300 ease-in-out',
+                'transition-shadow duration-300 ease-in-out',
                 isSelected
                   ? 'ring-2 ring-primary'
                   : 'ring-0 ring-border group-hover:ring-2 group-hover:ring-primary',
                 'relative overflow-hidden group',
-                featured && 'w-full aspect-video min-h-[230px] max-h-[74vh] bg-slate-950'
+                featured && 'library-feature bg-card text-card-foreground'
               )}
+              data-portrait={featured && ratio < 1.25 ? true : undefined}
+              style={featured ? ({ '--art-ratio': ratio } as CSSProperties) : undefined}
             >
-              <HoverCardAnimation className={featured ? 'size-full' : undefined}>
+              <HoverCardAnimation
+                className={featured ? 'library-feature-art rounded-none' : undefined}
+                imageConfig={featured ? { scale: { initial: 1, hover: 1 } } : undefined}
+              >
                 <GameImage
                   gameId={gameId}
                   type={featured ? 'background' : 'wideCover'}
-                  variant="preview"
+                  variant={featured ? undefined : 'preview'}
+                  onUpdated={measure}
+                  fit={featured ? 'contain' : 'cover'}
                   forceSmartCrop={!featured}
                   blur={blur}
                   initialMask={true}
@@ -124,7 +139,9 @@ export function BigGamePoster({
                     <GameImage
                       gameId={gameId}
                       type={featured ? 'wideCover' : 'background'}
-                      variant="preview"
+                      variant={featured ? undefined : 'preview'}
+                      onUpdated={measure}
+                      fit={featured ? 'contain' : 'cover'}
                       forceSmartCrop={!featured}
                       blur={blur}
                       initialMask={true}
@@ -137,9 +154,9 @@ export function BigGamePoster({
               </HoverCardAnimation>
 
               {featured && (
-                <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-5 bg-linear-to-t from-black/85 via-black/45 to-transparent px-[5%] pb-[4%] pt-[12%] text-white">
+                <div className="library-feature-caption flex items-center justify-between gap-5">
                   <div className="min-w-0">
-                    <h2 className="text-[clamp(1.25rem,2.45vw,2.4rem)] leading-tight font-semibold line-clamp-2 break-words text-balance drop-shadow-sm">
+                    <h2 className="text-[clamp(1.22rem,3.6cqw,2.45rem)] leading-tight font-semibold line-clamp-2 [overflow-wrap:anywhere] text-balance">
                       {hideTitle ? t('bigPicture.private') : gameName}
                     </h2>
                     {!hideTitle && <GameByline gameId={gameId} playTime={playTime} />}
@@ -300,6 +317,6 @@ function GameByline({
     playTime > 0 ? t('bigPicture.played', { time: playTime }) : ''
   ].filter(Boolean)
   return details.length ? (
-    <div className="mt-2 truncate text-sm text-white/85">{details.join('  ·  ')}</div>
+    <div className="mt-2 truncate text-sm opacity-80">{details.join('  ·  ')}</div>
   ) : null
 }

@@ -35,7 +35,7 @@ export function FilterSearchGamesComponent({
   if (mode === 'search' && games.length === 1) {
     return (
       <GameSelectionProvider scopeId="showcase:search" orderedGameIds={games}>
-        <div className="mx-auto w-full max-w-[1200px] px-5 pb-6">
+        <div className="@container mx-auto w-full max-w-[1440px] px-5 pb-6">
           <BigGamePoster key={games[0]} gameId={games[0]} groupId="0" featured />
         </div>
       </GameSelectionProvider>
