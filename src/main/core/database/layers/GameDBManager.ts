@@ -15,10 +15,9 @@ import { getValueByPath } from '@appUtils'
 import log from 'electron-log/main'
 import { app } from 'electron'
 import { artworkVariant } from '~/features/system/services/artworkCache'
-import path from 'path'
 import type { Get, Paths } from 'type-fest'
 import { eventBus } from '~/core/events'
-import { convertToWebP, isPathWithinRoot } from '~/utils'
+import { convertToWebP, gamePathLookup } from '~/utils'
 import { baseDBManager } from '../BaseDBManager'
 
 export class GameDBManager {
@@ -252,17 +251,7 @@ export class GameDBManager {
     try {
       const games = await this.getAllGamesLocal()
 
-      const gameArray = Object.values(games)
-      const results = await Promise.all(
-        gameArray.map(async (game) => {
-          const gamePath = game.path?.gamePath
-          const rootPath =
-            game.utils?.rootPath || (gamePath ? path.dirname(gamePath) : '') || game.utils?.markPath
-          return rootPath && isPathWithinRoot(inputPath, rootPath) ? game._id : null
-        })
-      )
-
-      return results.find((id): id is string => id !== null) || null
+      return gamePathLookup(Object.values(games))(inputPath)
     } catch (error) {
       log.error('[GameDB] Error finding existing game ID by path:', error)
       throw error

@@ -10,7 +10,8 @@
   },
   "metrics": {
     "scanners": "{{count}} Scanners",
-    "games": "{{count}} Games",
+    "games": "{{count}} found",
+    "added": "{{count}} added",
     "scanInterval": "Scan every {{minutes}} minutes",
     "failures": "{{count}} Failures"
   },

@@ -1,5 +1,6 @@
 import path from 'path'
 import { platform } from 'os'
+import type { gameLocalDoc } from '@appTypes/models'
 
 const IS_WINDOWS = platform() === 'win32'
 
@@ -20,9 +21,33 @@ export function normalizePath(filePath: string): string {
 /**
  * Case-insensitive comparison on Windows, case-sensitive elsewhere.
  */
+export function pathKey(file: string): string {
+  const normalized = normalizePath(file)
+  return IS_WINDOWS ? normalized.toLowerCase() : normalized
+}
+
 export function pathEquals(a: string, b: string): boolean {
-  if (IS_WINDOWS) return normalizePath(a).toLowerCase() === normalizePath(b).toLowerCase()
-  return normalizePath(a) === normalizePath(b)
+  return pathKey(a) === pathKey(b)
+}
+
+// Resolve folders by their path components. If roots overlap, keep the first
+// database match just like the single-folder lookup.
+export function gamePathLookup(games: gameLocalDoc[]): (folder: string) => string | null {
+  const roots = new Map<string, number>()
+  games.forEach((game, index) => {
+    const file = game.path?.gamePath
+    const root = game.utils?.rootPath || (file && path.dirname(file)) || game.utils?.markPath
+    if (!root) return
+    const key = pathKey(root)
+    if (!roots.has(key)) roots.set(key, index)
+  })
+  return (folder) => {
+    let match = games.length
+    for (let part = pathKey(folder); part; part = part.substring(0, part.lastIndexOf('/'))) {
+      match = Math.min(match, roots.get(part) ?? games.length)
+    }
+    return games[match]?._id ?? null
+  }
 }
 
 /**

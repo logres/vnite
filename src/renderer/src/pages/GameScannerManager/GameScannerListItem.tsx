@@ -71,8 +71,12 @@ export const GameScannerListItem: React.FC<GameScannerListItemProps> = ({
   const isScanning = scannerProgress?.status === 'scanning'
 
   const calculateProgress = (): number => {
+    if (scannerProgress?.status === 'completed') return 100
     if (!scannerProgress || scannerProgress.totalFolders === 0) return 0
-    return Math.round((scannerProgress.processedFolders / scannerProgress.totalFolders) * 100)
+    return Math.min(
+      99,
+      Math.round((scannerProgress.processedFolders / scannerProgress.totalFolders) * 100)
+    )
   }
 
   // Get status variant and label text

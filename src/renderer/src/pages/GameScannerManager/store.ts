@@ -83,6 +83,7 @@ export const useGameScannerStore = create<GameScannerStore>((set, get) => ({
     totalScanners: 0,
     scannersToProcess: [],
     scannedGames: 0,
+    gamesAdded: 0,
     scannerProgresses: {}
   },
   isShowingFailedDialog: false,
@@ -106,14 +107,6 @@ export const useGameScannerStore = create<GameScannerStore>((set, get) => ({
 
   // Initialization - Set Event Listeners
   initialize: async (): Promise<void> => {
-    // Get initial scan status
-    const progress = await ipcManager.invoke('scanner:get-progress')
-    if (progress) {
-      set({
-        scanProgress: progress.status !== undefined ? progress : get().scanProgress
-      })
-    }
-
     // Get global scanner settings
     const scannerConfig = useConfigLocalStore.getState().getConfigLocalValue('game.scanner')
     if (scannerConfig) {
@@ -127,6 +120,10 @@ export const useGameScannerStore = create<GameScannerStore>((set, get) => ({
     }
 
     // Set up all IPC listeners
+    ipcManager.onUnique('scanner:scan-start', (_, progress) => {
+      set({ scanProgress: progress })
+    })
+
     ipcManager.onUnique('scanner:scan-progress', (_, progress) => {
       set({ scanProgress: progress })
     })
@@ -148,10 +145,6 @@ export const useGameScannerStore = create<GameScannerStore>((set, get) => ({
     })
 
     ipcManager.onUnique('scanner:scan-stopped', (_, progress) => {
-      toast.success(t('notifications.scanStopped'), {
-        id: 'scan-stopping'
-      })
-      set({ isStopping: false })
       set({ scanProgress: progress })
     })
 
@@ -162,6 +155,10 @@ export const useGameScannerStore = create<GameScannerStore>((set, get) => ({
     ipcManager.onUnique('scanner:scan-folder-fixed', (_, progress) => {
       set({ scanProgress: progress })
     })
+
+    const before = get().scanProgress
+    const progress = await ipcManager.invoke('scanner:get-progress')
+    if (progress && get().scanProgress === before) set({ scanProgress: progress })
   },
 
   // UI State Operations
@@ -177,7 +174,8 @@ export const useGameScannerStore = create<GameScannerStore>((set, get) => ({
 
   scanScanner: async (scannerId): Promise<void> => {
     set({ scanProgress: { ...get().scanProgress, status: 'scanning' } })
-    await ipcManager.invoke('scanner:scan-scanner', scannerId)
+    const progress = await ipcManager.invoke('scanner:scan-scanner', scannerId)
+    set({ scanProgress: progress })
   },
 
   stopScan: async (): Promise<void> => {
@@ -185,7 +183,19 @@ export const useGameScannerStore = create<GameScannerStore>((set, get) => ({
     toast.loading(t('notifications.scanStopping'), {
       id: 'scan-stopping'
     })
-    await ipcManager.invoke('scanner:stop-scan')
+    try {
+      const progress = await ipcManager.invoke('scanner:stop-scan')
+      set({ scanProgress: progress })
+      if (progress.status === 'idle') {
+        toast.success(t('notifications.scanStopped'), { id: 'scan-stopping' })
+      } else {
+        toast.dismiss('scan-stopping')
+      }
+    } catch (error) {
+      toast.error(String(error), { id: 'scan-stopping' })
+    } finally {
+      set({ isStopping: false })
+    }
   },
 
   // Failed Folder Handling

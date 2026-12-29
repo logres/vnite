@@ -21,6 +21,7 @@ import { EditScannerDialog } from './EditScannerDialog'
 import { FailedFoldersDialog } from './FailedFoldersDialog'
 import { GameScannerListItem } from './GameScannerListItem'
 import { GlobalSettingsDialog } from './GlobalSettingsDialog'
+import { scanPercent } from './progress'
 import { useGameScannerStore } from './store'
 
 export const GameScannerManager: React.FC = () => {
@@ -55,10 +56,7 @@ export const GameScannerManager: React.FC = () => {
     setShowingGlobalSettings(true)
   }
 
-  const calculateProgress = (): number => {
-    if (scanProgress.totalScanners === 0) return 0
-    return Math.round((scanProgress.processedScanners / scanProgress.totalScanners) * 100)
-  }
+  const percent = scanPercent(scanProgress)
 
   const getFailedFolderCount = (): number => {
     return Object.values(scanProgress?.scannerProgresses).reduce((total, progress) => {
@@ -132,13 +130,13 @@ export const GameScannerManager: React.FC = () => {
                     {/* Progress bar and percentage */}
                     <div className="flex items-center gap-2">
                       <Progress
-                        value={calculateProgress()}
+                        value={percent}
                         className={cn(
                           'w-20 h-2',
                           scanProgress.status === 'scanning' && 'animate-pulse'
                         )}
                       />
-                      <span className="text-xs font-medium">{calculateProgress()}%</span>
+                      <span className="text-xs font-medium tabular-nums">{percent}%</span>
                     </div>
                   </div>
 
@@ -151,7 +149,12 @@ export const GameScannerManager: React.FC = () => {
 
                     <Badge variant="outline" className="flex items-center gap-1">
                       <ListFilter className="w-3.5 h-3.5" />
-                      <span>{t('metrics.games', { count: scanProgress.scannedGames || 0 })}</span>
+                      <span>{t('metrics.games', { count: scanProgress.scannedGames })}</span>
+                      {scanProgress.status !== 'idle' && (
+                        <span className="text-muted-foreground">
+                          · {t('metrics.added', { count: scanProgress.gamesAdded })}
+                        </span>
+                      )}
                     </Badge>
 
                     {globalInterval > 0 && (

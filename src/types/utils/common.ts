@@ -23,6 +23,7 @@ export interface OverallScanProgress {
   totalScanners: number
   scannersToProcess: string[]
   scannedGames: number
+  gamesAdded: number
   errorMessage?: string
   scannerProgresses: Record<string, ScannerProgress>
 }

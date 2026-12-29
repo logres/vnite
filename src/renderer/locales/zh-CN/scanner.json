@@ -10,7 +10,8 @@
   },
   "metrics": {
     "scanners": "{{count}} 个扫描器",
-    "games": "{{count}} 个游戏",
+    "games": "识别 {{count}} 款",
+    "added": "新增 {{count}} 款",
     "scanInterval": "每 {{minutes}} 分钟扫描",
     "failures": "{{count}}个失败"
   },

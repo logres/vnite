@@ -97,6 +97,7 @@ export interface AppEvents {
 
   'scanner:completed': {
     scannerId: string
+    scannedGames: number
     gamesAdded: number
     duration: number
     failedFolders: number

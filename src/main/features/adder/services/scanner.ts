@@ -9,10 +9,12 @@ import { ipcManager } from '~/core/ipc'
 import { scraperManager } from '~/features/scraper'
 import { isGamesLoaded } from '~/index'
 import {
+  gamePathLookup,
   getGameEntityFoldersByHierarchyLevel,
   getGameFolders,
   inferRootPath,
-  isPathWithinRoot
+  isPathWithinRoot,
+  pathKey
 } from '~/utils'
 import { addGameToDB } from './adder'
 
@@ -38,17 +40,33 @@ interface GlobalScannerConfig {
   }
 }
 
-export class GameScanner extends EventEmitter {
-  private scanProgress: OverallScanProgress = {
+type FolderMatch = {
+  scannerId: string
+  dirPath: string
+  dataSource: string
+  dataSourceId: string
+  scanRoot?: string
+  signal?: AbortSignal
+}
+type ImportResult = { id: string; added: boolean }
+
+function emptyScan(): OverallScanProgress {
+  return {
     status: 'idle',
     currentScannerId: '',
     processedScanners: 0,
     totalScanners: 0,
     scannersToProcess: [],
     scannedGames: 0,
+    gamesAdded: 0,
     scannerProgresses: {}
   }
-  private currentScannerConfig: (ScannerConfig & { id: string }) | null = null
+}
+
+export class GameScanner extends EventEmitter {
+  private scanProgress = emptyScan()
+  private scanController?: AbortController
+  private readonly pendingImports = new Map<string, Promise<ImportResult>>()
   private globalScanTimer: NodeJS.Timeout | null = null
   private lastScanTime: number = 0
   private autoStartPeriodicScan: boolean = true
@@ -132,44 +150,39 @@ export class GameScanner extends EventEmitter {
     return scannerConfig as GlobalScannerConfig
   }
 
-  public async startScan(): Promise<void> {
-    // Check if games are loaded before scanning
-    if (!isGamesLoaded()) {
-      log.warn('[Scanner] Cannot start scan: games not loaded yet')
-      this.scanProgress.status = 'error'
-      this.scanProgress.errorMessage = 'Game data is still loading, please wait and try again'
-      ipcManager.send('scanner:scan-error', { ...this.scanProgress })
-      return
-    }
-    if (this.scanProgress.status === 'scanning') {
-      console.log('Scan already in progress')
-      return // Already scanning
-    }
+  public startScan(): Promise<void> {
+    return this.runScan()
+  }
+
+  public scanSpecificScanner(scannerId: string): Promise<void> {
+    return this.runScan(scannerId)
+  }
+
+  private async runScan(onlyId?: string): Promise<void> {
+    if (this.scanProgress.status === 'scanning') return
+    this.scanController = new AbortController()
+    const { signal } = this.scanController
+    const started = Date.now()
+    const progress = emptyScan()
+    progress.status = 'scanning'
+    this.scanProgress = progress
+    this.countedGameIds.clear()
+
     try {
-      // Get global scanner configuration
-      const scannerConfig = await this.getGlobalScannerConfig()
-      if (!scannerConfig.list || Object.keys(scannerConfig.list).length === 0) {
-        console.log('No scan directories configured, cannot start scanning')
+      if (!isGamesLoaded()) {
+        throw new Error('Game data is still loading, please wait and try again')
+      }
+      const config = await this.getGlobalScannerConfig()
+      if (signal.aborted) return
+      const list = config.list ?? {}
+      const ids = onlyId === undefined ? Object.keys(list) : [onlyId]
+      if (!ids.length) {
+        progress.status = 'idle'
         return
       }
-
-      const scannerIds = Object.keys(scannerConfig.list)
-
-      // Initialize total progress
-      this.scanProgress = {
-        status: 'scanning',
-        currentScannerId: '',
-        processedScanners: 0,
-        totalScanners: scannerIds.length,
-        scannersToProcess: scannerIds,
-        scannedGames: 0,
-        scannerProgresses: {}
-      }
-      this.countedGameIds = new Set()
-
-      // Initialize progress for each scanner
-      for (const scannerId of scannerIds) {
-        this.scanProgress.scannerProgresses[scannerId] = {
+      for (const id of ids) {
+        if (!Object.hasOwn(list, id)) throw new Error('Specified scanner not found')
+        progress.scannerProgresses[id] = {
           status: 'idle',
           processedFolders: 0,
           totalFolders: 0,
@@ -179,143 +192,52 @@ export class GameScanner extends EventEmitter {
           scannedGames: 0
         }
       }
-
-      // Notify renderer process that scan has started
-      ipcManager.send('scanner:scan-start', { ...this.scanProgress })
+      progress.totalScanners = ids.length
+      progress.scannersToProcess = ids
+      ipcManager.send('scanner:scan-start', { ...progress })
+      const scannerId = onlyId ?? 'all'
       eventBus.emit(
         'scanner:started',
         {
-          scannerId: 'all',
-          scannerPath: '',
-          totalScanners: scannerIds.length
+          scannerId,
+          scannerPath: onlyId === undefined ? '' : list[onlyId].path,
+          totalScanners: ids.length
         },
         { source: 'game-scanner' }
       )
 
-      // Process each scan directory
-      for (let i = 0; i < scannerIds.length && this.scanProgress.status === 'scanning'; i++) {
-        const scannerId = scannerIds[i]
-        const config = scannerConfig.list[scannerId]
-        this.currentScannerConfig = {
-          ...config,
-          id: scannerId
-        }
-        this.scanProgress.currentScannerId = scannerId
-        await this.scanDirectory(this.currentScannerConfig, scannerConfig.ignoreList)
-        this.scanProgress.processedScanners++
-
-        // Check scan status after each scanner completes
-        if (this.scanProgress.status !== 'scanning') {
-          break
-        }
+      // Build one snapshot for the common case. Recheck misses against live
+      // records, including games just imported from another folder in this run.
+      const findGame = gamePathLookup(Object.values(await GameDBManager.getAllGamesLocal()))
+      for (const id of ids) {
+        if (signal.aborted) return
+        await this.scanDirectory({ ...list[id], id }, config.ignoreList, signal, findGame)
+        if (signal.aborted) return
+        progress.processedScanners++
       }
 
-      // Only set to completed if all scanners processed successfully and status is still scanning
-      if (this.scanProgress.status === 'scanning') {
-        this.scanProgress.status = 'completed'
-        ipcManager.send('scanner:scan-completed', { ...this.scanProgress })
-
-        eventBus.emit(
-          'scanner:completed',
-          {
-            scannerId: 'all',
-            gamesAdded: this.scanProgress.scannedGames,
-            duration: Date.now() - this.lastScanTime,
-            failedFolders: Object.values(this.scanProgress.scannerProgresses).reduce(
-              (sum, progress) => sum + progress.failedFolders.length,
-              0
-            ),
-            totalProcessed: this.scanProgress.processedScanners
-          },
-          { source: 'game-scanner' }
-        )
-
-        // Update last scan time
-        this.lastScanTime = Date.now()
-      }
+      const finished = Date.now()
+      if (onlyId === undefined) this.lastScanTime = finished
+      progress.status = 'completed'
+      const results = Object.values(progress.scannerProgresses)
+      ipcManager.send('scanner:scan-completed', { ...progress })
+      eventBus.emit(
+        'scanner:completed',
+        {
+          scannerId,
+          scannedGames: progress.scannedGames,
+          gamesAdded: progress.gamesAdded,
+          duration: Math.max(0, finished - started),
+          failedFolders: results.reduce((n, item) => n + item.failedFolders.length, 0),
+          totalProcessed: results.reduce((n, item) => n + item.processedFolders, 0)
+        },
+        { source: 'game-scanner' }
+      )
     } catch (error) {
-      this.scanProgress.status = 'error'
-      this.scanProgress.errorMessage = error instanceof Error ? error.message : String(error)
-      ipcManager.send('scanner:scan-error', { ...this.scanProgress })
-    } finally {
-      // Reset current scanner config when done
-      if (this.scanProgress.status !== 'scanning') {
-        this.currentScannerConfig = null
-      }
-    }
-  }
-
-  public async scanSpecificScanner(scannerId: string): Promise<void> {
-    // Check if games are loaded before scanning
-    if (!isGamesLoaded()) {
-      log.warn('[Scanner] Cannot start scan: games not loaded yet')
-      this.scanProgress.status = 'error'
-      this.scanProgress.errorMessage = 'Game data is still loading, please wait and try again'
-      ipcManager.send('scanner:scan-error', { ...this.scanProgress })
-      return
-    }
-
-    if (this.scanProgress.status === 'scanning') {
-      console.log('Scan already in progress')
-      return // Already scanning
-    }
-    try {
-      // Get global scanner configuration
-      const scannerConfig = await this.getGlobalScannerConfig()
-      if (!scannerConfig.list) {
-        throw new Error('Scanner configuration does not exist')
-      }
-      const scanner = scannerConfig.list[scannerId]
-      if (!scanner) {
-        throw new Error('Specified scanner not found')
-      }
-
-      // Initialize total progress and scanner progress
-      this.scanProgress = {
-        status: 'scanning',
-        currentScannerId: scannerId,
-        processedScanners: 0,
-        totalScanners: 1,
-        scannersToProcess: [scannerId],
-        scannedGames: 0,
-        scannerProgresses: {}
-      }
-      this.countedGameIds = new Set()
-      this.scanProgress.scannerProgresses[scannerId] = {
-        status: 'idle',
-        processedFolders: 0,
-        totalFolders: 0,
-        currentFolder: '',
-        foldersToProcess: [],
-        failedFolders: [],
-        scannedGames: 0
-      }
-      this.currentScannerConfig = {
-        ...scanner,
-        id: scannerId
-      }
-
-      // Notify render process that scan has started
-      ipcManager.send('scanner:scan-start', { ...this.scanProgress })
-
-      // Execute scan
-      await this.scanDirectory(this.currentScannerConfig, scannerConfig.ignoreList)
-      this.scanProgress.processedScanners = 1
-
-      // Only set to completed if status is still scanning
-      if (this.scanProgress.status === 'scanning') {
-        this.scanProgress.status = 'completed'
-        ipcManager.send('scanner:scan-completed', { ...this.scanProgress })
-      }
-    } catch (error) {
-      this.scanProgress.status = 'error'
-      this.scanProgress.errorMessage = error instanceof Error ? error.message : String(error)
-      ipcManager.send('scanner:scan-error', { ...this.scanProgress })
-    } finally {
-      // Reset current scanner config when done
-      if (this.scanProgress.status !== 'scanning') {
-        this.currentScannerConfig = null
-      }
+      if (signal.aborted) return
+      progress.status = 'error'
+      progress.errorMessage = error instanceof Error ? error.message : String(error)
+      ipcManager.send('scanner:scan-error', { ...progress })
     }
   }
 
@@ -324,7 +246,9 @@ export class GameScanner extends EventEmitter {
    */
   private async scanDirectory(
     scanner: ScannerConfig & { id: string },
-    ignoreList: string[]
+    ignoreList: string[],
+    signal: AbortSignal,
+    findGame: (folder: string) => string | null
   ): Promise<void> {
     const scannerId = scanner.id
     const scannerPath = scanner.path
@@ -335,21 +259,13 @@ export class GameScanner extends EventEmitter {
     const scannerProgress = this.scanProgress.scannerProgresses[scannerId]
     scannerProgress.status = 'scanning'
     ipcManager.send('scanner:scan-progress', { ...this.scanProgress })
-    eventBus.emit(
-      'scanner:started',
-      {
-        scannerId,
-        scannerPath,
-        totalScanners: 1
-      },
-      { source: 'game-scanner' }
-    )
-
     try {
       // Check if path exists
       if (!(await fse.pathExists(scannerPath))) {
         throw new Error(`Scan directory does not exist: ${scannerPath}`)
       }
+
+      if (signal.aborted) return
 
       // Get all folders
       let foldersToScan: { name: string; dirPath: string }[] = []
@@ -375,50 +291,35 @@ export class GameScanner extends EventEmitter {
         foldersToScan = await getGameFolders(scannerPath)
       }
 
+      if (signal.aborted) return
+
       // Apply ignore list
       foldersToScan = this.applyIgnoreList(foldersToScan, ignoreList)
 
       // Update progress info
       scannerProgress.foldersToProcess = foldersToScan.map((f) => f.dirPath)
       scannerProgress.totalFolders = foldersToScan.length
-      scannerProgress.processedFolders = 0 // Initialize to 0
-      ipcManager.send('scanner:scan-progress', { ...this.scanProgress })
-
-      // Process each folder directly (no more queue)
-      for (let i = 0; i < foldersToScan.length; i++) {
-        // Check status at the beginning of each loop
-        if (this.scanProgress.status !== 'scanning') {
-          // If not scanning, return directly without further processing
-          log.info(`[Scanner] Scanning stopped`)
-          // Notify that scan was stopped
-          ipcManager.send('scanner:scan-stopped', { ...this.scanProgress })
-          return
-        }
-
-        const folder = foldersToScan[i]
+      let nextUpdate = 0
+      for (const folder of foldersToScan) {
         scannerProgress.currentFolder = folder.dirPath
-        ipcManager.send('scanner:scan-progress', { ...this.scanProgress })
-
-        // Process the folder
-        await this.processFolder(
-          scanner.dataSource,
-          folder,
-          scannerId,
-          Boolean(scanner.normalizeFolderName)
-        )
-
-        // Update progress after each folder is processed
+        // Full progress includes every folder path. Yield and publish at most
+        // once per frame of the progress bar, even on a large, fully local scan.
+        const now = Date.now()
+        if (now >= nextUpdate) {
+          if (nextUpdate) await new Promise<void>((resolve) => setImmediate(resolve))
+          if (signal.aborted) return
+          nextUpdate = now + 80
+          ipcManager.send('scanner:scan-progress', { ...this.scanProgress })
+        }
+        await this.processFolder(scanner, folder, signal, findGame(folder.dirPath))
+        if (signal.aborted) return
         scannerProgress.processedFolders++
         scannerProgress.currentFolder = ''
-        ipcManager.send('scanner:scan-progress', { ...this.scanProgress })
       }
 
-      // Only set to completed if all folders processed successfully
-      if (this.scanProgress.status === 'scanning') {
-        scannerProgress.status = 'completed'
-        ipcManager.send('scanner:scan-progress', { ...this.scanProgress })
-      }
+      scannerProgress.status = 'completed'
     } catch (error) {
+      if (signal.aborted) return
       log.error(`[Scanner] Error scanning directory ${scannerPath}:`, error)
       scannerProgress.status = 'error'
       scannerProgress.errorMessage = error instanceof Error ? error.message : String(error)
@@ -430,89 +331,49 @@ export class GameScanner extends EventEmitter {
    * Process a single folder
    */
   private async processFolder(
-    dataSource: string,
+    scanner: ScannerConfig & { id: string },
     folder: { name: string; dirPath: string },
-    scannerId: string,
-    normalizeFolderName: boolean
+    signal: AbortSignal,
+    knownId: string | null
   ): Promise<void> {
-    if (this.scanProgress.status !== 'scanning') {
-      return // Exit if scanning has been stopped
-    }
-
+    const { dataSource, id: scannerId, normalizeFolderName } = scanner
     const scannerProgress = this.scanProgress.scannerProgresses[scannerId]
 
     try {
-      // Check if the game already exists — deduplicate by game ID
-      const existingGameId = await GameDBManager.findExistingGameIdByPath(folder.dirPath)
-
-      if (existingGameId) {
-        // Already exists — only count once per unique game ID
-        if (!this.countedGameIds.has(existingGameId)) {
-          this.countedGameIds.add(existingGameId)
-          scannerProgress.scannedGames++
-          this.scanProgress.scannedGames++
-        }
-      } else {
-        let searchName = folder.name
-        const rootPath = inferRootPath(folder.dirPath)
-        if (rootPath && rootPath !== folder.dirPath) {
-          searchName = path.basename(rootPath)
-        }
-        if (normalizeFolderName) {
-          searchName = this.normalizeFolderName(searchName)
-        }
-
-        // Use folder name as game name for search
-        const gameResults = await scraperManager.searchGames(dataSource, searchName, folder.dirPath)
-
-        if (gameResults && gameResults.length > 0) {
-          // Use the first result as a match
-          const match = gameResults[0]
-
-          // Get the target collection from scanner config
-          const scannerList = await ConfigDBManager.getConfigLocalValue('game.scanner.list')
-          let targetCollection = scannerList[scannerId]?.targetCollection || undefined
-          if (targetCollection === 'none') {
-            targetCollection = undefined // Convert 'none' to undefined
-          }
-          if (targetCollection) {
-            // Validate target collection
-            const isTargetCollectionValid =
-              await GameDBManager.checkCollectionExists(targetCollection)
-            if (!isTargetCollectionValid) {
-              targetCollection = undefined
-              ConfigDBManager.setConfigLocalValue('game.scanner.list', {
-                ...scannerList,
-                [scannerId]: {
-                  ...scannerList[scannerId],
-                  targetCollection: ''
-                }
-              })
-            }
-          }
-
-          const upscaleScale = scannerList[scannerId]?.upscaleScale ?? -1
-
-          const dbId = await addGameToDB({
-            dataSource,
-            dataSourceId: match.id,
-            dirPath: folder.dirPath,
-            upscaleEnabled: upscaleScale < 0 ? undefined : upscaleScale > 0,
-            upscaleOptionsOverride: upscaleScale > 0 ? { scale: upscaleScale } : undefined,
-            targetCollection,
-            scanRoot: this.currentScannerConfig?.path
-          })
-          this.countedGameIds.add(dbId)
-          await this.cleanDuplicateFailedFolders(dbId, scannerProgress)
-        } else {
-          // If no match is found
-          throw new Error(`No games found matching "${folder.name}"`)
-        }
-        // Count the newly added game
-        scannerProgress.scannedGames++
-        this.scanProgress.scannedGames++
+      // A stopped scan may already be committing this folder. Reuse a completed
+      // write, or retry if it was cancelled before anything was persisted.
+      const pending = !knownId && this.pendingImports.get(pathKey(folder.dirPath))
+      const prior = pending ? await pending.catch(() => null) : null
+      if (signal.aborted) return
+      const existing =
+        knownId ?? prior?.id ?? (await GameDBManager.findExistingGameIdByPath(folder.dirPath))
+      if (signal.aborted) return
+      if (existing) {
+        this.countGame(scannerProgress, { id: existing, added: false })
+        return
       }
+
+      const rootPath = inferRootPath(folder.dirPath)
+      let searchName =
+        rootPath && rootPath !== folder.dirPath ? path.basename(rootPath) : folder.name
+      if (normalizeFolderName) searchName = this.normalizeFolderName(searchName)
+      const results = await scraperManager.searchGames(dataSource, searchName, folder.dirPath)
+      if (signal.aborted) return
+      if (!results?.length) throw new Error(`No games found matching "${folder.name}"`)
+
+      const result = await this.importFolder({
+        scannerId,
+        dataSource,
+        dataSourceId: results[0].id,
+        dirPath: folder.dirPath,
+        scanRoot: scanner.path,
+        signal
+      })
+      if (signal.aborted) return
+      this.countGame(scannerProgress, result)
+      await this.cleanDuplicateFailedFolders(result.id, scannerProgress)
     } catch (error) {
+      if (signal.aborted) return
       // Record failed folder
       scannerProgress.failedFolders.push({
         path: folder.dirPath,
@@ -606,24 +467,71 @@ export class GameScanner extends EventEmitter {
     if (this.scanProgress.status === 'scanning') {
       log.info('[Scanner] Stopping scan')
 
-      // Set status to idle immediately so all processing loops will exit
-      this.scanProgress.status = 'idle'
-
-      // Reset all scan progress
-      this.scanProgress = {
-        status: 'idle',
-        currentScannerId: '',
-        processedScanners: 0,
-        totalScanners: 0,
-        scannersToProcess: [],
-        scannedGames: 0,
-        scannerProgresses: {}
-      }
-      this.countedGameIds = new Set()
-
-      // Reset current scanner config
-      this.currentScannerConfig = null
+      this.scanController?.abort()
+      this.scanProgress = emptyScan()
+      this.countedGameIds.clear()
+      ipcManager.send('scanner:scan-stopped', { ...this.scanProgress })
     }
+  }
+
+  private countGame(scanner: ScannerProgress, result: ImportResult): void {
+    if (this.countedGameIds.has(result.id)) return
+    this.countedGameIds.add(result.id)
+    scanner.scannedGames++
+    this.scanProgress.scannedGames++
+    if (result.added) this.scanProgress.gamesAdded++
+  }
+
+  // Repeated fix clicks and a concurrent rescan must share a single import.
+  private importFolder(match: FolderMatch): Promise<ImportResult> {
+    const key = pathKey(match.dirPath)
+    const pending = this.pendingImports.get(key)
+    if (pending) return pending
+
+    const request = this.addMatchedGame(match).finally(() => this.pendingImports.delete(key))
+    this.pendingImports.set(key, request)
+    return request
+  }
+
+  private async addMatchedGame({
+    scannerId,
+    dirPath,
+    dataSource,
+    dataSourceId,
+    scanRoot,
+    signal
+  }: FolderMatch): Promise<ImportResult> {
+    // A folder can have been added manually while a search or repair was open.
+    const existing = await GameDBManager.findExistingGameIdByPath(dirPath)
+    signal?.throwIfAborted()
+    if (existing) return { id: existing, added: false }
+
+    const list = await ConfigDBManager.getConfigLocalValue('game.scanner.list')
+    signal?.throwIfAborted()
+    const config = list[scannerId]
+    let targetCollection = config?.targetCollection || undefined
+    if (targetCollection === 'none') targetCollection = undefined
+    if (targetCollection && !(await GameDBManager.checkCollectionExists(targetCollection))) {
+      signal?.throwIfAborted()
+      targetCollection = undefined
+      await ConfigDBManager.setConfigLocalValue('game.scanner.list', {
+        ...list,
+        [scannerId]: { ...config, targetCollection: '' }
+      })
+    }
+    signal?.throwIfAborted()
+    const upscaleScale = config?.upscaleScale ?? -1
+    const id = await addGameToDB({
+      dataSource,
+      dataSourceId,
+      dirPath,
+      targetCollection,
+      scanRoot: scanRoot ?? config?.path,
+      upscaleEnabled: upscaleScale < 0 ? undefined : upscaleScale > 0,
+      upscaleOptionsOverride: upscaleScale > 0 ? { scale: upscaleScale } : undefined,
+      signal
+    })
+    return { id, added: true }
   }
 
   public async fixFailedFolder(
@@ -631,95 +539,45 @@ export class GameScanner extends EventEmitter {
     gameId: string,
     dataSource: string
   ): Promise<void> {
-    try {
-      // Find failed folder in all scanners
-      let foundScannerId: string | null = null
-      let foundIndex: number = -1
-      for (const scannerId in this.scanProgress.scannerProgresses) {
-        const scannerProgress = this.scanProgress.scannerProgresses[scannerId]
-        const index = scannerProgress.failedFolders.findIndex((f) => f.path === folderPath)
-        if (index !== -1) {
-          foundScannerId = scannerId
-          foundIndex = index
-          break
-        }
-      }
-      if (foundScannerId === null || foundIndex === -1) {
-        throw new Error('Failed folder not found')
-      }
+    const progress = this.scanProgress
+    const scannerId = Object.keys(progress.scannerProgresses).find((id) =>
+      progress.scannerProgresses[id].failedFolders.some((folder) => folder.path === folderPath)
+    )
+    if (!scannerId) throw new Error('Failed folder not found')
 
-      // Get the scanner target collection
-      const scannerList = await ConfigDBManager.getConfigLocalValue('game.scanner.list')
-      let targetCollection = scannerList[foundScannerId]?.targetCollection || undefined
-      if (targetCollection === 'none') {
-        targetCollection = undefined // Convert 'none' to undefined
-      }
-      if (targetCollection) {
-        // Validate target collection
-        const isTargetCollectionValid = await GameDBManager.checkCollectionExists(targetCollection)
-        if (!isTargetCollectionValid) {
-          targetCollection = undefined
-          ConfigDBManager.setConfigLocalValue('game.scanner.list', {
-            ...scannerList,
-            [foundScannerId]: {
-              ...scannerList[foundScannerId],
-              targetCollection: ''
-            }
-          })
-        }
-      }
+    const scanner = progress.scannerProgresses[scannerId]
+    const result = await this.importFolder({
+      scannerId,
+      dirPath: folderPath,
+      dataSource,
+      dataSourceId: gameId
+    })
+    // Another repair may have removed this entry or a new scan may have started.
+    const index = scanner.failedFolders.findIndex((folder) => folder.path === folderPath)
+    if (this.scanProgress !== progress || index === -1) return
+    scanner.failedFolders.splice(index, 1)
+    this.countGame(scanner, result)
+    await this.cleanDuplicateFailedFolders(result.id, scanner)
+    if (this.scanProgress !== progress) return
 
-      const upscaleScale = scannerList[foundScannerId]?.upscaleScale ?? -1
-
-      // Add game with provided game ID
-      const dbId = await addGameToDB({
-        dataSource,
-        dataSourceId: gameId,
-        dirPath: folderPath,
-        upscaleEnabled: upscaleScale < 0 ? undefined : upscaleScale > 0,
-        upscaleOptionsOverride: upscaleScale > 0 ? { scale: upscaleScale } : undefined,
-        targetCollection,
-        scanRoot: scannerList[foundScannerId]?.path
-      })
-
-      // Remove from failed list
-      const scannerProgress = this.scanProgress.scannerProgresses[foundScannerId]
-      scannerProgress.failedFolders.splice(foundIndex, 1)
-
-      await this.cleanDuplicateFailedFolders(dbId, scannerProgress)
-
-      scannerProgress.scannedGames++
-      this.scanProgress.scannedGames++
-      ipcManager.send('scanner:scan-folder-fixed', { ...this.scanProgress })
-      eventBus.emit(
-        'scanner:folder-fixed',
-        {
-          scannerId: foundScannerId,
-          folderPath,
-          gameId
-        },
-        { source: 'game-scanner' }
-      )
-    } catch (error) {
-      log.error('[Scanner] Fix folder failed:', error)
-      throw error
-    }
+    ipcManager.send('scanner:scan-folder-fixed', { ...progress })
+    eventBus.emit(
+      'scanner:folder-fixed',
+      { scannerId, folderPath, gameId },
+      { source: 'game-scanner' }
+    )
   }
 
-  private async cleanDuplicateFailedFolders(
-    dbId: string,
-    scannerProgress: ScannerProgress
-  ): Promise<void> {
-    // Additionally remove other failed folders under the same rootPath
-    const rootPath = await GameDBManager.getGameLocalValue(dbId, 'utils.rootPath')
-    if (rootPath) {
-      for (let i = scannerProgress.failedFolders.length - 1; i >= 0; i--) {
-        if (isPathWithinRoot(scannerProgress.failedFolders[i].path, rootPath)) {
-          scannerProgress.failedFolders.splice(i, 1)
-          scannerProgress.totalFolders--
-          scannerProgress.processedFolders--
-        }
-      }
+  private async cleanDuplicateFailedFolders(dbId: string, scanner: ScannerProgress): Promise<void> {
+    if (!scanner.failedFolders.length) return
+    // Cleanup is best-effort after the game has been saved. Those folders were
+    // still processed, so keep both directory totals accurate.
+    try {
+      const root = await GameDBManager.getGameLocalValue(dbId, 'utils.rootPath')
+      if (root)
+        scanner.failedFolders = scanner.failedFolders.filter((f) => !isPathWithinRoot(f.path, root))
+    } catch (error) {
+      log.warn('[Scanner] Could not reconcile failed folders', error)
     }
   }
 

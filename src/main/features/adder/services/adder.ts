@@ -51,7 +51,8 @@ export async function addGameToDB({
   dirPath,
   gamePath,
   targetCollection,
-  scanRoot
+  scanRoot,
+  signal
 }: {
   dataSource: string
   dataSourceId: string
@@ -63,6 +64,7 @@ export async function addGameToDB({
   gamePath?: string
   targetCollection?: string
   scanRoot?: string
+  signal?: AbortSignal
 }): Promise<string> {
   try {
     const dbId = generateUUID()
@@ -76,6 +78,7 @@ export async function addGameToDB({
       type: 'id',
       value: dataSourceId
     })
+    signal?.throwIfAborted()
     if (baseMetadata === null) throw new Error('No matching data was found.')
 
     // Create a copy of the base metadata to avoid modifying the original
@@ -234,6 +237,7 @@ export async function addGameToDB({
     const hdArtwork =
       (await ConfigDBManager.getConfigValue('game.scraper.common.hdArtworkOnAdd')) !== false
 
+    signal?.throwIfAborted()
     const rated =
       hdArtwork && dataSource === 'vndb'
         ? ratedVndbCover(dataSourceId, createScraperFetch(4500)).catch(() => [])
@@ -409,6 +413,7 @@ export async function addGameToDB({
       return source
     }
 
+    signal?.throwIfAborted()
     // Finish GPU work before creating the visible game, so it cannot overwrite a later edit.
     const [cover, backgroundImage] = await Promise.all([
       prepareArtwork(coverSource, 'cover'),
@@ -417,7 +422,8 @@ export async function addGameToDB({
         : prepareArtwork(background, 'background')
     ])
 
-    // Prepare all database write operations
+    // Stopping can discard prepared metadata and art, but must never split a database write.
+    signal?.throwIfAborted()
     const dbPromises: Promise<unknown>[] = [
       GameDBManager.setGame(dbId, gameDoc),
       GameDBManager.setGameLocal(dbId, gameLocalDoc),
@@ -487,7 +493,7 @@ export async function addGameToDB({
 
     return dbId
   } catch (error) {
-    if (!(error instanceof ScraperError))
+    if (!signal?.aborted && !(error instanceof ScraperError))
       log.error('[Adder] Failed to add game to database:', error)
     throw error
   }
