@@ -24,11 +24,13 @@ export function BigGamePoster({
   gameId,
   groupId,
   className,
+  featured = false,
   showRemoveFromRecent = false
 }: {
   gameId: string
   groupId?: string
   className?: string
+  featured?: boolean
   showRemoveFromRecent?: boolean
 }): React.JSX.Element {
   const navigate = useNavigate()
@@ -50,18 +52,33 @@ export function BigGamePoster({
   const stringToBase64 = (str: string): string =>
     btoa(String.fromCharCode(...new TextEncoder().encode(str)))
   const obfuscatedName = stringToBase64(name).slice(0, name.length)
+  const hideTitle = nsfw && nsfwBlurLevel >= NSFWBlurLevel.BlurImageAndTitle
+  const blur = nsfw && nsfwBlurLevel >= NSFWBlurLevel.BlurImage
   const posterImageClassName = cn(
-    'h-[222px] aspect-[3/2] cursor-pointer select-none object-cover rounded-lg bg-accent/30',
+    'cursor-pointer select-none object-cover rounded-lg bg-accent/30',
+    featured ? 'w-full h-full' : 'h-[222px] aspect-[3/2]',
     className
   )
-  const titleFallback = (
+  const titleFallback = featured ? (
+    <GameImage
+      gameId={gameId}
+      type="cover"
+      variant="preview"
+      fit="contain"
+      className="w-full h-full"
+      blur={blur}
+      blurType="bigposter"
+      initialMask
+      fallback={<div className="w-full h-full bg-muted" />}
+    />
+  ) : (
     <div
       className={cn(
         'w-[333px] aspect-[3/2] cursor-pointer object-cover flex items-center justify-center font-bold bg-muted/50',
         className
       )}
     >
-      {gameName}
+      {hideTitle ? t('bigPicture.private') : gameName}
     </div>
   )
 
@@ -89,24 +106,27 @@ export function BigGamePoster({
                 isSelected
                   ? 'ring-2 ring-primary'
                   : 'ring-0 ring-border group-hover:ring-2 group-hover:ring-primary',
-                'relative overflow-hidden group'
+                'relative overflow-hidden group',
+                featured && 'w-full aspect-video min-h-[230px] max-h-[74vh] bg-slate-950'
               )}
             >
-              <HoverCardAnimation>
+              <HoverCardAnimation className={featured ? 'size-full' : undefined}>
                 <GameImage
                   gameId={gameId}
-                  type="wideCover"
-                  forceSmartCrop
-                  blur={nsfw && nsfwBlurLevel >= NSFWBlurLevel.BlurImage}
+                  type={featured ? 'background' : 'wideCover'}
+                  variant="preview"
+                  forceSmartCrop={!featured}
+                  blur={blur}
                   initialMask={true}
                   blurType="bigposter"
                   className={posterImageClassName}
                   fallback={
                     <GameImage
                       gameId={gameId}
-                      type="background"
-                      forceSmartCrop
-                      blur={nsfw && nsfwBlurLevel >= NSFWBlurLevel.BlurImage}
+                      type={featured ? 'wideCover' : 'background'}
+                      variant="preview"
+                      forceSmartCrop={!featured}
+                      blur={blur}
                       initialMask={true}
                       blurType="bigposter"
                       className={posterImageClassName}
@@ -116,10 +136,30 @@ export function BigGamePoster({
                 />
               </HoverCardAnimation>
 
+              {featured && (
+                <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-5 bg-linear-to-t from-black/85 via-black/45 to-transparent px-[5%] pb-[4%] pt-[12%] text-white">
+                  <div className="min-w-0">
+                    <h2 className="text-[clamp(1.25rem,2.45vw,2.4rem)] leading-tight font-semibold line-clamp-2 break-words text-balance drop-shadow-sm">
+                      {hideTitle ? t('bigPicture.private') : gameName}
+                    </h2>
+                    {!hideTitle && <GameByline gameId={gameId} playTime={playTime} />}
+                  </div>
+                  {showPlayButtonOnPoster && !isBatchMode && (
+                    <div className="shrink-0">
+                      <PlayButton
+                        type={runningGames.includes(gameId) ? 'stop' : 'play'}
+                        gameId={gameId}
+                        groupId={groupId}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
               {/* Hover overlay */}
               <div
                 className={cn(
-                  'absolute inset-x-0 bottom-0 h-full bg-accent/50',
+                  'absolute inset-x-0 bottom-0 h-full',
+                  featured ? 'pointer-events-none' : 'bg-accent/50',
                   'transition-opacity duration-300 ease-in-out',
                   'flex flex-col p-[10px] text-accent-foreground',
                   isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
@@ -129,7 +169,7 @@ export function BigGamePoster({
                 {/* Multi-select dot */}
                 <div
                   className={cn(
-                    'absolute left-2 top-2 shadow-md z-20 rounded-full w-4 h-4 flex items-center justify-center cursor-pointer',
+                    'absolute pointer-events-auto left-2 top-2 shadow-md z-20 rounded-full w-4 h-4 flex items-center justify-center cursor-pointer',
                     'transition-colors duration-200',
                     isSelected
                       ? 'bg-primary text-primary-foreground'
@@ -140,54 +180,60 @@ export function BigGamePoster({
                   {isSelected && <span className="icon-[mdi--check] w-3 h-3" />}
                 </div>
 
-                {/* Play button */}
-                <div className="absolute inset-0 flex items-center justify-center flex-grow">
-                  {showPlayButtonOnPoster && (
-                    <PlayButton
-                      type={runningGames.includes(gameId) ? 'stop' : 'play'}
-                      gameId={gameId}
-                      groupId={groupId}
-                    />
-                  )}
-                </div>
-
-                {/* Game info */}
-                <div className="flex flex-col gap-2 mt-auto text-xs font-semibold select-none">
-                  {/* Play time */}
-                  <div className="flex flex-row items-center justify-start gap-2">
-                    <span className="icon-[mdi--access-time] w-4 h-4"></span>
-                    <div>
-                      {playTime
-                        ? t('utils:format.gameTime', { time: playTime })
-                        : t('showcase.gameCard.noPlayRecord')}
+                {!featured && (
+                  <>
+                    {/* Play button */}
+                    <div className="absolute inset-0 flex items-center justify-center flex-grow">
+                      {showPlayButtonOnPoster && (
+                        <PlayButton
+                          type={runningGames.includes(gameId) ? 'stop' : 'play'}
+                          gameId={gameId}
+                          groupId={groupId}
+                        />
+                      )}
                     </div>
-                  </div>
 
-                  {/* Last run time */}
-                  <div className="flex flex-row items-center justify-start gap-2">
-                    <span className="icon-[mdi--calendar-blank-outline] w-4 h-4"></span>
-                    <div>
-                      {gameData?.lastRunDate
-                        ? t('utils:format.niceDate', {
-                            date: new Date(gameData.lastRunDate)
-                          })
-                        : t('showcase.gameCard.neverRun')}
+                    {/* Game info */}
+                    <div className="flex flex-col gap-2 mt-auto text-xs font-semibold select-none">
+                      {/* Play time */}
+                      <div className="flex flex-row items-center justify-start gap-2">
+                        <span className="icon-[mdi--access-time] w-4 h-4"></span>
+                        <div>
+                          {playTime
+                            ? t('utils:format.gameTime', { time: playTime })
+                            : t('showcase.gameCard.noPlayRecord')}
+                        </div>
+                      </div>
+
+                      {/* Last run time */}
+                      <div className="flex flex-row items-center justify-start gap-2">
+                        <span className="icon-[mdi--calendar-blank-outline] w-4 h-4"></span>
+                        <div>
+                          {gameData?.lastRunDate
+                            ? t('utils:format.niceDate', {
+                                date: new Date(gameData.lastRunDate)
+                              })
+                            : t('showcase.gameCard.neverRun')}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
+                  </>
+                )}
               </div>
             </div>
 
-            <div className="text-xs cursor-pointer select-none text-foreground hover:underline decoration-foreground truncate w-[333px] text-center">
-              {nsfw && nsfwBlurLevel >= NSFWBlurLevel.BlurImageAndTitle ? (
-                <>
-                  <span className="block group-hover:hidden truncate">{obfuscatedName}</span>
-                  <span className="hidden group-hover:block truncate">{name}</span>
-                </>
-              ) : (
-                name
-              )}
-            </div>
+            {!featured && (
+              <div className="text-xs cursor-pointer select-none text-foreground hover:underline decoration-foreground truncate w-[333px] text-center">
+                {hideTitle ? (
+                  <>
+                    <span className="block group-hover:hidden truncate">{obfuscatedName}</span>
+                    <span className="hidden group-hover:block truncate">{name}</span>
+                  </>
+                ) : (
+                  name
+                )}
+              </div>
+            )}
           </div>
         </ContextMenuTrigger>
       </div>
@@ -236,4 +282,24 @@ export function BigGamePoster({
       )}
     </ContextMenu>
   )
+}
+
+function GameByline({
+  gameId,
+  playTime
+}: {
+  gameId: string
+  playTime: number
+}): React.JSX.Element | null {
+  const { t } = useTranslation('game')
+  const [developers] = useGameState(gameId, 'metadata.developers')
+  const [release] = useGameState(gameId, 'metadata.releaseDate')
+  const details = [
+    developers?.[0],
+    release?.match(/^\d{4}/)?.[0],
+    playTime > 0 ? t('bigPicture.played', { time: playTime }) : ''
+  ].filter(Boolean)
+  return details.length ? (
+    <div className="mt-2 truncate text-sm text-white/85">{details.join('  ·  ')}</div>
+  ) : null
 }

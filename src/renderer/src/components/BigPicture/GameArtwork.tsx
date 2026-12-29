@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useAttachmentStore } from '~/stores/useAttachmentStore'
+import { artworkSession, useAttachmentStore } from '~/stores/useAttachmentStore'
 import { createAttachmentUrl } from '~/utils'
 import { sampleArtwork } from './artwork'
 import { paintThumbnail, thumbnailWidth, thumbnailHeight } from './thumbnails'
@@ -12,7 +12,6 @@ type ArtworkProps = {
 }
 
 type ImageSource = { attachmentId: string; timestamp: number; url: string }
-const initialTimestamp = Date.now()
 
 function useSource(id: string, mode: ArtworkProps['mode']): ImageSource | undefined {
   const cover = useAttachmentStore((s) => s.attachments.game?.[id]?.['images/cover.webp'])
@@ -27,7 +26,7 @@ function useSource(id: string, mode: ArtworkProps['mode']): ImageSource | undefi
     const type = order.find((type) => !sources[type]?.error)
     if (!type) return undefined
     const attachmentId = `images/${type}.webp`
-    const timestamp = sources[type]?.timestamp ?? initialTimestamp
+    const timestamp = sources[type]?.timestamp ?? artworkSession
     return {
       attachmentId,
       timestamp,
@@ -40,7 +39,7 @@ function markMissing(id: string, source: ImageSource): void {
   const store = useAttachmentStore.getState()
   const info = store.attachments.game?.[id]?.[source.attachmentId]
   // An old request must not mark newly replaced artwork as missing.
-  if ((info?.timestamp ?? initialTimestamp) === source.timestamp) {
+  if ((info?.timestamp ?? artworkSession) === source.timestamp) {
     store.setAttachmentError('game', id, source.attachmentId, true)
   }
 }

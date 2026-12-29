@@ -203,6 +203,7 @@ export function GamePoster({
               draggable="false"
               gameId={gameId}
               type="cover"
+              variant="tile"
               blur={nsfw && nsfwBlurLevel >= NSFWBlurLevel.BlurImage}
               initialMask={true}
               blurType="poster"
@@ -218,7 +219,11 @@ export function GamePoster({
                     className
                   )}
                 >
-                  <div className="p-1 font-bold truncate select-none">{gameName}</div>
+                  <div className="p-1 font-bold truncate select-none">
+                    {nsfw && nsfwBlurLevel >= NSFWBlurLevel.BlurImageAndTitle
+                      ? t('bigPicture.private')
+                      : gameName}
+                  </div>
                 </div>
               }
             />

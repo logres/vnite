@@ -3,18 +3,19 @@ import { useEffect, useRef, useState } from 'react'
 import { FloatingButtons } from '~/components/GameBatchEditor/FloatingButtons'
 import { selectIsBatchMode, useGameBatchEditorStore } from '~/components/GameBatchEditor/store'
 import { Librarybar } from '~/components/Librarybar'
+import { LibraryResults, useLibraryQuery } from '~/components/Librarybar/LibraryResults'
 import { cn } from '~/utils'
 import { useLibraryStore } from './store'
 
 export function Library({ className }: { className?: string }): React.JSX.Element {
-  console.warn('[DEBUG] Library')
   const isBatchMode = useGameBatchEditorStore(selectIsBatchMode)
+  const results = useLibraryQuery()
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       // Radix overlays call preventDefault() on Escape without stopping propagation.
       // Respect it so closing an overlay does not also clear the game selection.
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
         useGameBatchEditorStore.getState().clearSelection()
       }
     }
@@ -87,34 +88,36 @@ export function Library({ className }: { className?: string }): React.JSX.Elemen
   }, [isDragging, libraryBarWidth, setLibraryBarWidth])
 
   return (
-    <div ref={containerRef} className={cn('flex flex-row w-full h-full relative', className)}>
-      {isBatchMode && <FloatingButtons />}
+    <LibraryResults.Provider value={results}>
+      <div ref={containerRef} className={cn('flex flex-row w-full h-full relative', className)}>
+        {isBatchMode && <FloatingButtons />}
 
-      {/* Left panel */}
-      <div style={{ width: `${libraryBarWidth}px` }} className="h-full">
-        <Librarybar />
-      </div>
+        {/* Left panel */}
+        <div style={{ width: `${libraryBarWidth}px` }} className="h-full">
+          <Librarybar />
+        </div>
 
-      {/* Custom drag handle */}
-      <div
-        ref={dragHandleRef}
-        onDoubleClick={resetLibraryBarWidth}
-        className={cn('w-1 h-full bg-transparent relative z-10 shrink-0 group cursor-ew-resize')}
-      >
-        {/* Visible drag handle */}
+        {/* Custom drag handle */}
         <div
-          className={cn(
-            'absolute top-0 left-0 w-[1px] group-hover:w-1 group-hover:bg-primary h-full transition-all duration-100 ease-out',
-            isDragging ? 'bg-primary w-1' : 'bg-border',
-            libraryBarWidth === 0 ? 'hidden' : 'block'
-          )}
-        />
-      </div>
+          ref={dragHandleRef}
+          onDoubleClick={resetLibraryBarWidth}
+          className={cn('w-1 h-full bg-transparent relative z-10 shrink-0 group cursor-ew-resize')}
+        >
+          {/* Visible drag handle */}
+          <div
+            className={cn(
+              'absolute top-0 left-0 w-[1px] group-hover:w-1 group-hover:bg-primary h-full transition-all duration-100 ease-out',
+              isDragging ? 'bg-primary w-1' : 'bg-border',
+              libraryBarWidth === 0 ? 'hidden' : 'block'
+            )}
+          />
+        </div>
 
-      {/* Right panel */}
-      <div className="flex-1 h-full relative">
-        <Outlet />
+        {/* Right panel */}
+        <div className="flex-1 h-full relative">
+          <Outlet />
+        </div>
       </div>
-    </div>
+    </LibraryResults.Provider>
   )
 }

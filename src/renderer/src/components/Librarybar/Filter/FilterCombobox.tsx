@@ -41,7 +41,6 @@ export function FilterCombobox({
     if (field.startsWith('metadata.extra.')) {
       const extraKey = field.replace('metadata.extra.', '')
       allValues = getAllExtraValuesForKey(extraKey)
-      console.warn(`allValues: ${allValues} extraKey: ${extraKey}`)
     } else {
       allValues = getAllValuesInKey(field as any)
     }

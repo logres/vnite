@@ -1,4 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
+import { useTranslation } from 'react-i18next'
 import { VariantProps } from 'class-variance-authority'
 import { Button, buttonVariants } from '~/components/ui/button'
 import { cn, navigateToGame, startGame, stopGame } from '~/utils'
@@ -33,6 +34,7 @@ export function PlayButton({
   type: PlayButtonType
 }): React.JSX.Element {
   const config = PLAY_BUTTON_CONFIGS[type]
+  const { t } = useTranslation('game')
   const navigate = useNavigate()
 
   const getHandler = (type: PlayButtonType) => {
@@ -54,6 +56,7 @@ export function PlayButton({
   return (
     <div className="relative w-[46px] h-[46px]">
       <Button
+        aria-label={t(type === 'play' ? 'detail.actions.start' : 'detail.actions.stop')}
         variant={config.variant}
         className={cn(
           'rounded-full w-full h-full p-0',

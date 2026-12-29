@@ -1,26 +1,12 @@
-import { isEqual } from 'lodash'
-import { useFilterStore } from '../Filter/store'
+import { useLibraryResults } from '../LibraryResults'
 import { Collection } from './Collection'
 import { PlayStatusGames } from './PlayStatusGames'
-import { FilterGame } from './FilterGame'
 import { Others } from './Others'
 import { Search } from './Search'
 
-export function GameList({
-  selectedGroup,
-  query
-}: {
-  selectedGroup: string
-  query: string
-}): React.JSX.Element {
-  const { filter } = useFilterStore()
-
-  if (!isEqual(filter, {})) {
-    return <FilterGame />
-  }
-  if (query && query.trim() !== '') {
-    return <Search query={query} />
-  }
+export function GameList({ selectedGroup }: { selectedGroup: string }): React.JSX.Element {
+  const { mode } = useLibraryResults()
+  if (mode) return <Search key={mode} />
   if (selectedGroup === 'collection') {
     return <Collection />
   }

@@ -22,6 +22,7 @@ import {
   getNextBusinessDayStartFromKey,
   splitTimeRangeByBusinessDay
 } from './dayBoundaryUtils'
+import { searchLibrary } from './librarySearch'
 import { getGameLocalStore } from './gameLocalStoreFactory'
 import { useGameRegistry } from './gameRegistry'
 import { getGameStore, type SingleGameState } from './gameStoreFactory'
@@ -47,41 +48,11 @@ function resolveGameRecordCalculationSource(
 
 // Search Functions
 export function searchGames(query: string, gameIds?: readonly string[]): string[] {
-  if (!query.trim()) return gameIds ? [...gameIds] : useGameRegistry.getState().gameIds
-
-  const lowercaseQuery = query.toLowerCase()
-  const sourceGameIds = gameIds ? [...gameIds] : useGameRegistry.getState().gameIds
-  const { gameMetaIndex } = useGameRegistry.getState()
-
-  // Filter by light indexing first
-  const potentialMatches = sourceGameIds.filter((id) => {
-    const meta = gameMetaIndex[id]
-    return (
-      meta &&
-      (meta.name.toLowerCase().includes(lowercaseQuery) ||
-        meta.originalName?.toLowerCase().includes(lowercaseQuery) ||
-        meta.genres?.some((genre) => genre.toLowerCase().includes(lowercaseQuery)))
-    )
-  })
-
-  // If need to search deeper
-  if (potentialMatches.length === 0) {
-    return sourceGameIds.filter((id) => {
-      const store = getGameStore(id)
-      const game = store.getState().data
-      if (!game?.metadata) return false
-
-      try {
-        return Object.values(game.metadata).some(
-          (value) => value && value.toString().toLowerCase().includes(lowercaseQuery)
-        )
-      } catch (_e) {
-        return false
-      }
-    })
-  }
-
-  return potentialMatches
+  return searchLibrary(
+    query,
+    gameIds ?? useGameRegistry.getState().gameIds,
+    (id) => getGameStore(id).getState().data?.metadata
+  )
 }
 
 function applyRandomFilterRule(rule: object, pool: readonly string[]): string[] {

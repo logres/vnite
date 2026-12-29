@@ -319,10 +319,10 @@ export function Titlebar(): React.JSX.Element {
     >
       {/* Content split to two parts: 1. Resizable/Collapsible main content area 2. Fixed window control button area */}
 
-      {/* 1. Main content area - Overflow content will be hidden when width is insufficient */}
-      <div className="flex flex-row items-center w-full overflow-hidden">
+      {/* Keep the action buttons reachable at the minimum window width. */}
+      <div className="flex flex-row items-center min-w-0 flex-1">
         {/* Left: General buttons */}
-        <div className="flex flex-row items-center gap-2 px-3 pr-2 shrink-0 h-full">
+        <div className="flex flex-row items-center gap-2 px-3 pr-2 shrink-0 h-full max-[960px]:gap-1 max-[960px]:px-1">
           <Button
             variant={'thirdary'}
             size={'icon'}
@@ -342,7 +342,7 @@ export function Titlebar(): React.JSX.Element {
         </div>
 
         {/* Left: Library route specific buttons */}
-        <div className="flex flex-row items-center gap-2 px-3 shrink-0 h-full">
+        <div className="flex flex-row items-center min-w-0 px-3 h-full max-[960px]:px-1">
           {isLibraryRoute && <LibraryTitlebarContent />}
         </div>
 
@@ -350,17 +350,19 @@ export function Titlebar(): React.JSX.Element {
         <div className="flex-grow"></div>
 
         {/* Right: Function button area */}
-        <div className="flex flex-row items-center gap-2 px-3 overflow-hidden shrink-0 h-full">
+        <div className="flex flex-row items-center gap-2 px-3 shrink-0 h-full max-[960px]:gap-1 max-[960px]:px-1">
           {/* Timer status indicator; show the collector status while idle. */}
           <Tooltip>
-            <TooltipTrigger>
+            <TooltipTrigger aria-label={indicatorLabel}>
               <div
                 className={cn(
-                  `flex items-center justify-start shadow-sm px-2 py-1 gap-2 mr-3 rounded-md bg-input/[calc(var(--glass-opacity)/2)] cursor-pointer non-draggable`
+                  'flex items-center shadow-sm px-2 py-1 gap-2 mr-3 rounded-md bg-input/[calc(var(--glass-opacity)/2)] cursor-pointer non-draggable max-[1120px]:mr-0 max-[1120px]:py-2'
                 )}
               >
                 <span className={cn('w-2 h-2 rounded-full', indicatorColor)} />
-                <span className="text-xs">{indicatorLabel}</span>
+                <span className="text-xs max-w-[140px] truncate max-[1120px]:hidden">
+                  {indicatorLabel}
+                </span>
               </div>
             </TooltipTrigger>
             <TooltipContent side="bottom">

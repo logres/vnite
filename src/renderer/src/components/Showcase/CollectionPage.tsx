@@ -2,7 +2,7 @@ import { NSFWFilterMode } from '@appTypes/models'
 import { SeparatorDashed } from '@ui/separator-dashed'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useGameBatchEditorStore } from '~/components/GameBatchEditor/store'
+import { useSelectAllGames } from '../Librarybar/useLibraryShortcut'
 import { ScrollArea } from '~/components/ui/scroll-area'
 import { useConfigState } from '~/hooks'
 import { useLibraryStore } from '~/pages/Library/store'
@@ -19,34 +19,9 @@ export function CollectionPage(): React.JSX.Element {
   const [columns, setColumns] = useState<number>(0)
   const gridContainerRef = useRef<HTMLDivElement | null>(null)
 
-  const updateSelection = useGameBatchEditorStore((state) => state.updateSelection)
+  useSelectAllGames(visibleGameIds)
 
   const libraryBarWidth = useLibraryStore((state) => state.libraryBarWidth)
-
-  // Keyboard shortcut handling
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent): void => {
-      // Check if any dialog element is active
-      const isDialogActive =
-        document.querySelector('dialog[open]') !== null ||
-        document.querySelector('.modal.active') !== null ||
-        document.querySelector('[role="dialog"]') !== null
-
-      // When a dialog is open, do not execute shortcut key functions
-      if (isDialogActive) {
-        return
-      }
-
-      // Ctrl + A select all games
-      if (e.ctrlKey && e.key === 'a') {
-        e.preventDefault()
-        updateSelection({ gameIds: visibleGameIds, mode: 'add' })
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [updateSelection, visibleGameIds])
 
   const visibleGameIdSet = useMemo(() => new Set(visibleGameIds), [visibleGameIds])
 

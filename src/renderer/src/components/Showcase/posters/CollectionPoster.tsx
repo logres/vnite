@@ -214,6 +214,7 @@ export function CollectionPoster({
                 <GameImage
                   gameId={gameId}
                   type="cover"
+                  variant="tile"
                   blur={nsfw && nsfwBlurLevel >= NSFWBlurLevel.BlurImage}
                   initialMask={true}
                   blurType="poster"

@@ -83,8 +83,6 @@ export function GameNav({
     clearOnNormalClick: true
   })
 
-  console.warn('[DEBUG] GameNav')
-
   const stringToBase64 = (str: string): string =>
     btoa(String.fromCharCode(...new TextEncoder().encode(str)))
   const obfuscatedGameName = stringToBase64(gameName).slice(0, gameName.length)

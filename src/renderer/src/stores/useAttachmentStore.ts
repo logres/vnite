@@ -1,5 +1,8 @@
 import { create } from 'zustand'
 
+// A stable version for unedited artwork across all views in this renderer.
+export const artworkSession = Date.now()
+
 export interface AttachmentInfo {
   timestamp: number
   error?: boolean

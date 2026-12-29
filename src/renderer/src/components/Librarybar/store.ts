@@ -5,18 +5,17 @@ import { persist } from 'zustand/middleware'
 
 interface LibrarybarStore {
   query: string
+  revision: number
   setQuery: (query: string) => void
   refreshGameList: () => void
 }
 
 export const useLibrarybarStore = create<LibrarybarStore>((set) => {
-  const debouncedRefresh = debounce(() => {
-    set({ query: '-1' })
-    setTimeout(() => set({ query: '' }), 1)
-  }, 300)
+  const debouncedRefresh = debounce(() => set((state) => ({ revision: state.revision + 1 })), 300)
 
   return {
     query: '',
+    revision: 0,
     setQuery: (query: string): void => set({ query }),
     refreshGameList: (): void => debouncedRefresh()
   }

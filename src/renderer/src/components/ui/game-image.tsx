@@ -1,7 +1,7 @@
 import React, { ImgHTMLAttributes, useRef, useState } from 'react'
 import smartcrop from 'smartcrop'
-import { useAttachmentStore } from '~/stores'
-import { cn } from '~/utils'
+import { artworkSession, useAttachmentStore } from '~/stores/useAttachmentStore'
+import { cn, createAttachmentUrl } from '~/utils'
 
 interface GameImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> {
   gameId: string
@@ -15,6 +15,7 @@ interface GameImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'
   blur?: boolean
   blurType?: 'bigposter' | 'poster' | 'smallposter'
   initialMask?: boolean
+  variant?: 'tile' | 'preview'
 }
 
 export const GameImage: React.FC<GameImageProps> = ({
@@ -31,26 +32,27 @@ export const GameImage: React.FC<GameImageProps> = ({
   blur = false,
   blurType = 'poster',
   initialMask = false,
+  variant,
   ...imgProps
 }) => {
   const [isLoaded, setIsLoaded] = useState(false)
-  const { getAttachmentInfo, setAttachmentError } = useAttachmentStore()
+  const [failedVariant, setFailedVariant] = useState<string>()
   const maskRef = useRef<HTMLDivElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
   const [objectPosition, setObjectPosition] = useState('center')
 
-  const attachmentInfo = getAttachmentInfo('game', gameId, `images/${type}.webp`)
+  const attachmentId = `images/${type}.webp`
+  const attachmentInfo = useAttachmentStore((s) => s.attachments.game?.[gameId]?.[attachmentId])
+  const timestamp = attachmentInfo?.timestamp ?? artworkSession
+  const original = createAttachmentUrl('game', gameId, attachmentId, timestamp)
+  const thumbnail = variant && original + '&bp=' + variant
+  const attachmentUrl = thumbnail && thumbnail !== failedVariant ? thumbnail : original
 
   const blurClassMap: Record<'bigposter' | 'poster' | 'smallposter', string> = {
     bigposter: 'filter blur-[36px]',
     poster: 'filter blur-[24px]',
     smallposter: 'filter blur-[8px]'
   }
-
-  // If the image is known to have an error, return fallback directly
-  const attachmentUrl = `attachment://game/${gameId}/images/${type}.webp?t=${
-    attachmentInfo?.timestamp
-  }`
 
   if (attachmentInfo?.error) {
     return <>{fallback}</>
@@ -101,7 +103,7 @@ export const GameImage: React.FC<GameImageProps> = ({
           u = u >= 0 && u <= 100 ? u : 50
           v = v >= 0 && v <= 100 ? v : 50
 
-          setObjectPosition(`${u}% ${v}%`)
+          if (img === imgRef.current) setObjectPosition(`${u}% ${v}%`)
         }
       } catch (err) {
         console.error('smartcrop error:', err)
@@ -116,12 +118,12 @@ export const GameImage: React.FC<GameImageProps> = ({
       )}
 
       <img
+        key={attachmentUrl}
         ref={imgRef}
         src={attachmentUrl}
         className={cn(
           'transition-opacity duration-300',
           shadow && 'shadow-md shadow-black/50',
-          // isLoaded ? 'opacity-100' : 'opacity-0',
           flips && '-scale-y-100',
           blur && blurClassMap[blurType],
           className
@@ -130,8 +132,7 @@ export const GameImage: React.FC<GameImageProps> = ({
           objectFit: fit,
           objectPosition
         }}
-        // loading="lazy"
-        // decoding="async"
+        decoding={variant ? 'async' : 'auto'}
         onLoad={() => {
           setIsLoaded(true)
           smartCrop()
@@ -139,7 +140,15 @@ export const GameImage: React.FC<GameImageProps> = ({
           clearMaskOverlay()
         }}
         onError={(e) => {
-          setAttachmentError('game', gameId, `images/${type}.webp`, true)
+          const store = useAttachmentStore.getState()
+          const current = store.attachments.game?.[gameId]?.[attachmentId]
+          if ((current?.timestamp ?? artworkSession) !== timestamp) return
+          // A corrupt thumbnail must not hide a good original in other views.
+          if (attachmentUrl !== original) {
+            setFailedVariant(attachmentUrl)
+            return
+          }
+          store.setAttachmentError('game', gameId, attachmentId, true)
           setIsLoaded(false)
           onError?.(e)
           clearMaskOverlay()

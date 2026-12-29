@@ -11,7 +11,7 @@ import {
   SecondarySortControl,
   SortDirectionButton
 } from '~/components/Game/GameSortControl'
-import { useGameBatchEditorStore } from '~/components/GameBatchEditor/store'
+import { useSelectAllGames } from '../Librarybar/useLibraryShortcut'
 import { useConfigState } from '~/hooks'
 import { useGameCollectionState } from '~/hooks/useGameCollectionState'
 import { useGameCollectionStore } from '~/stores'
@@ -62,32 +62,7 @@ export function CollectionGamesComponent({
   const gridContainerRef = useRef<HTMLDivElement | null>(null)
   const scrollAreaRef = useRef<HTMLDivElement>(null)
 
-  const updateSelection = useGameBatchEditorStore((state) => state.updateSelection)
-
-  // Keyboard shortcut handling
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent): void => {
-      // Check if any dialog element is active
-      const isDialogActive =
-        document.querySelector('dialog[open]') !== null ||
-        document.querySelector('.modal.active') !== null ||
-        document.querySelector('[role="dialog"]') !== null
-
-      // When a dialog is open, do not execute shortcut key functions
-      if (isDialogActive) {
-        return
-      }
-
-      // Ctrl + A select all games
-      if (e.ctrlKey && e.key === 'a') {
-        e.preventDefault()
-        updateSelection({ gameIds: games, mode: 'add' })
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [updateSelection, games])
+  useSelectAllGames(games)
 
   useEffect(() => {
     const calculateGap = (): void => {

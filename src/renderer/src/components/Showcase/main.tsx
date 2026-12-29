@@ -1,15 +1,14 @@
 import { useNavigate } from '@tanstack/react-router'
 import { Button } from '@ui/button'
 import { ScrollArea } from '@ui/scroll-area'
-import { isEqual } from 'lodash'
-import { useEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useGameBatchEditorStore } from '~/components/GameBatchEditor/store'
-import { useGameScannerStore } from '~/pages/GameScannerManager/store'
-import { filterGames, searchGames, useGameRegistry, useVisibleGameIds } from '~/stores/game'
-import { cn } from '~/utils'
-import { useFilterStore } from '../Librarybar/Filter/store'
+import { useLibraryResults } from '../Librarybar/LibraryResults'
 import { useLibrarybarStore } from '../Librarybar/store'
+import { useSelectAllGames } from '../Librarybar/useLibraryShortcut'
+import { useGameScannerStore } from '~/pages/GameScannerManager/store'
+import { useGameRegistry } from '~/stores/game'
+import { cn } from '~/utils'
 import { AllGames } from './AllGames'
 import { Collections } from './Collections'
 import { FilterSearchGames } from './FilterSearchGames'
@@ -17,55 +16,39 @@ import { RecentGames } from './RecentGames'
 import { ScrollToTopButton } from './ScrollToTopButton'
 
 export function Showcase(): React.JSX.Element {
-  const query = useLibrarybarStore((state) => state.query)
-  const { filter } = useFilterStore()
+  const { mode, ids, positions } = useLibraryResults()
+  useSelectAllGames(ids)
 
   const { t } = useTranslation('game')
   const gameIds = useGameRegistry((state) => state.gameIds)
-  const visibleGameIds = useVisibleGameIds()
   const gamesLoaded = useGameRegistry((state) => state.gamesLoaded)
   const setEditingScanner = useGameScannerStore((state) => state.setEditingScanner)
   const scrollAreaRef = useRef<HTMLDivElement>(null)
-  const updateSelection = useGameBatchEditorStore((state) => state.updateSelection)
   const navigate = useNavigate()
-  const displayedGameIds = useMemo(() => {
-    if (!isEqual(filter, {})) {
-      return filterGames(filter)
+  const query = useLibrarybarStore((s) => s.query.trim())
+  const lastMode = useRef(mode)
+  useLayoutEffect(() => {
+    const viewport = scrollAreaRef.current?.querySelector<HTMLElement>(
+      '[data-slot="scroll-area-viewport"]'
+    )
+    if (!viewport) return
+    // Router restoration covers Back, but searching changes the content of
+    // the same route. Remember the list before its height collapses.
+    const previous = lastMode.current
+    lastMode.current = mode
+    if (mode === 'search') {
+      viewport.scrollTop = 0
+      return
     }
-
-    if (query && query.trim() !== '') {
-      return searchGames(query)
+    const key = mode ?? 'browse'
+    if (previous !== mode) viewport.scrollTop = positions.current[key]
+    const remember = (): void => {
+      positions.current[key] = viewport.scrollTop
     }
+    viewport.addEventListener('scroll', remember)
+    return () => viewport.removeEventListener('scroll', remember)
+  }, [mode, query, gamesLoaded, positions])
 
-    return visibleGameIds
-  }, [filter, query, visibleGameIds])
-
-  // Keyboard shortcut handling - must be before any conditional returns
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent): void => {
-      // Check if any dialog element is active
-      const isDialogActive =
-        document.querySelector('dialog[open]') !== null ||
-        document.querySelector('.modal.active') !== null ||
-        document.querySelector('[role="dialog"]') !== null
-
-      // When a dialog is open, do not execute shortcut key functions
-      if (isDialogActive) {
-        return
-      }
-
-      // Ctrl + A select all games
-      if (e.ctrlKey && e.key === 'a') {
-        e.preventDefault()
-        updateSelection({ gameIds: displayedGameIds, mode: 'add' })
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [displayedGameIds, updateSelection])
-
-  // Show loading state while games are being loaded
   if (!gamesLoaded) {
     return (
       <div className={cn('flex flex-col gap-1 items-center justify-center w-full h-full -mt-7')}>
@@ -80,10 +63,8 @@ export function Showcase(): React.JSX.Element {
   }
 
   let MainContent: React.JSX.Element
-  if (!isEqual(filter, {})) {
-    MainContent = <FilterSearchGames mode={'filter'} />
-  } else if (query && query.trim() !== '') {
-    MainContent = <FilterSearchGames mode={'search'} />
+  if (mode) {
+    MainContent = <FilterSearchGames />
   } else {
     MainContent = (
       <>

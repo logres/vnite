@@ -10,12 +10,9 @@ import { useLibrarybarStore } from './store'
 
 export function Librarybar(): React.JSX.Element {
   const [selectedGroup] = useConfigState('game.gameList.selectedGroup')
-  const query = useLibrarybarStore((state) => state.query)
   const refreshGameList = useLibrarybarStore((state) => state.refreshGameList)
   const gamesLoaded = useGameRegistry((state) => state.gamesLoaded)
   const { t } = useTranslation('game')
-
-  console.warn(`[DEBUG] Librarybar`)
 
   useEffect(() => {
     const unsubscribeGameAdded = eventBus.on('game:added', () => {
@@ -29,7 +26,7 @@ export function Librarybar(): React.JSX.Element {
       unsubscribeGameAdded()
       unsubscribeGameDeleted()
     }
-  }, [])
+  }, [refreshGameList])
 
   if (!gamesLoaded) {
     return (
@@ -47,7 +44,7 @@ export function Librarybar(): React.JSX.Element {
   return (
     <div className={cn('flex flex-col gap-6 bg-transparent w-full h-full relative group shrink-0')}>
       <div className={cn('p-0 w-full h-full')}>
-        <GameList query={query} selectedGroup={selectedGroup} />
+        <GameList selectedGroup={selectedGroup} />
       </div>
       <PositionButton />
     </div>

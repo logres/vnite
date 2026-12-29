@@ -10,30 +10,44 @@ import {
 } from '~/components/Game/GameSortControl'
 import { GameSelectionProvider } from '~/components/GameBatchEditor/GameSelectionProvider'
 import { useConfigState } from '~/hooks'
-import { filterGames, searchGames, sortGames } from '~/stores/game'
+import { sortGames } from '~/stores/game'
 import { cn } from '~/utils'
-import { useFilterStore } from '../Librarybar/Filter/store'
-import { useLibrarybarStore } from '../Librarybar/store'
+import { useLibraryResults } from '../Librarybar/LibraryResults'
+import { BigGamePoster } from './posters/BigGamePoster'
 import { GamePoster } from './posters/GamePoster'
 
 export function FilterSearchGamesComponent({
-  scrollPosition,
-  mode
+  scrollPosition
 }: {
   scrollPosition: { x: number; y: number }
-  mode: 'filter' | 'search'
 }): React.JSX.Element {
-  const query = useLibrarybarStore((state) => state.query)
-  const { filter } = useFilterStore()
+  const { mode, ids } = useLibraryResults()
   const [sort, setSort] = useConfigState('game.showcase.sort')
-  const games = sortGames(sort, mode === 'filter' ? filterGames(filter) : searchGames(query))
+  const games = sortGames(sort, ids)
   const { t } = useTranslation('game')
+  if (!games.length) {
+    return (
+      <div role="status" className="py-14 text-sm text-center text-muted-foreground">
+        {t('list.filter.noResults')}
+      </div>
+    )
+  }
+  if (mode === 'search' && games.length === 1) {
+    return (
+      <GameSelectionProvider scopeId="showcase:search" orderedGameIds={games}>
+        <div className="mx-auto w-full max-w-[1200px] px-5 pb-6">
+          <BigGamePoster key={games[0]} gameId={games[0]} groupId="0" featured />
+        </div>
+      </GameSelectionProvider>
+    )
+  }
   return (
     <GameSelectionProvider scopeId={`showcase:${mode}`} orderedGameIds={games}>
       <div className={cn('flex flex-col gap-3 h-full bg-transparent')}>
         <div className={cn('flex flex-row gap-5 items-center justify-center pl-5 pt-2')}>
           <div className={cn('text-accent-foreground select-none flex-shrink-0')}>
             {t(`list.${mode}.results`)}
+            <span className="ml-2 text-muted-foreground tabular-nums">{games.length}</span>
           </div>
           <div className={cn('flex flex-row gap-1 items-center justify-center select-none')}>
             <div className={cn('text-sm')}>{t('showcase.sorting.title')}</div>
