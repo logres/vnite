@@ -8,10 +8,12 @@ import {
 } from '../src/renderer/src/components/BigPicture/transition.ts'
 import { resolveFocus } from '../src/renderer/src/components/BigPicture/navigation.ts'
 
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- Plain JavaScript test fixture.
 function idleWindow() {
   const timers = new Map()
   const jobs = new Map()
   let id = 0
+  // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- Plain JavaScript test helper.
   function run(queue) {
     for (const [key, callback] of queue) {
       queue.delete(key)
@@ -97,7 +99,17 @@ test('repeat open and close requests do not restart the current transition', () 
 })
 
 test('early directional input works without allowing blind launches or background changes', () => {
-  for (const action of ['left', 'right', 'up', 'down', 'library', 'previous', 'next']) {
+  for (const action of [
+    'left',
+    'right',
+    'up',
+    'down',
+    'library',
+    'previous',
+    'next',
+    'previousGroup',
+    'nextGroup'
+  ]) {
     assert.ok(acceptsAction('covering', action))
     assert.ok(!acceptsAction('hiding', action))
   }

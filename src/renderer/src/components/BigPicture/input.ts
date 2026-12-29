@@ -12,6 +12,8 @@ export type BigPictureAction =
   | 'escape'
   | 'previous'
   | 'next'
+  | 'previousGroup'
+  | 'nextGroup'
   | 'menu'
 
 type Direction = 'left' | 'right' | 'up' | 'down'
@@ -26,7 +28,9 @@ const BUTTONS: readonly [number, ButtonAction][] = [
   [2, 'artwork'],
   [3, 'library'],
   [4, 'previous'],
-  [5, 'next']
+  [5, 'next'],
+  [6, 'previousGroup'],
+  [7, 'nextGroup']
 ]
 const INITIAL_REPEAT_MS = 350
 const REPEAT_MS = 110
@@ -93,7 +97,12 @@ export function createGamepadReader(): {
 
         const currentButtons = new Set<ButtonAction>()
         for (const [index, action] of BUTTONS) {
-          if (!pressed(pad, index)) continue
+          // Some controllers report "pressed" at the slightest trigger touch.
+          // Use separate pull/release thresholds so one pull changes one group.
+          if (index === 6 || index === 7) {
+            const threshold = state.buttons.has(action) ? STICK_RELEASE : STICK_ENGAGE
+            if (!(pad.buttons[index]?.value >= threshold)) continue
+          } else if (!pressed(pad, index)) continue
           currentButtons.add(action)
           if (!state.buttons.has(action) && result === null) result = action
         }

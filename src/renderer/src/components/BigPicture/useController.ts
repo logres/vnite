@@ -23,6 +23,8 @@ const keys: Record<string, BigPictureAction> = {
   X: 'artwork',
   PageUp: 'previous',
   PageDown: 'next',
+  '[': 'previousGroup',
+  ']': 'nextGroup',
   F11: 'menu'
 }
 

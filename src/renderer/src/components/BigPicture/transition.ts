@@ -44,5 +44,15 @@ export function requestPhase(phase: PicturePhase, enable: boolean): PicturePhase
 export function acceptsAction(phase: PicturePhase, action: BigPictureAction): boolean {
   if (phase === 'open') return true
   if (phase !== 'covering') return false
-  return ['left', 'right', 'up', 'down', 'previous', 'next', 'library'].includes(action)
+  return [
+    'left',
+    'right',
+    'up',
+    'down',
+    'previous',
+    'next',
+    'library',
+    'previousGroup',
+    'nextGroup'
+  ].includes(action)
 }

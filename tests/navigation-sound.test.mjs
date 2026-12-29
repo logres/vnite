@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
-import { navigate } from '../src/renderer/src/components/BigPicture/navigation.ts'
+import { navigate, switchShelf } from '../src/renderer/src/components/BigPicture/navigation.ts'
 import {
   createNavigationAudio,
   navigationCue,
@@ -42,6 +42,8 @@ test('feedback follows a change of selection or view, including groups sharing a
   assert.equal(cue(recent, 'down'), undefined)
   assert.equal(cue(recent, 'back'), 'back')
   assert.equal(cue(recent, 'confirm'), 'confirm')
+  assert.equal(navigationCue(home, switchShelf(home, shelves, 'next'), 'next'), 'section')
+  assert.equal(navigationCue(home, switchShelf(home, [all], 'next'), 'next'), undefined)
   assert.equal(navigationCue(grid, { ...grid, id: 'f' }, 'page'), 'section')
   assert.equal(navigationCue({ id: '' }, home, 'right'), undefined)
 })

@@ -23,23 +23,30 @@ export function shelfCovers(ids: string[], selected: number, anchor?: string): s
 }
 
 type Collection = { _id: string; name: string; sort: number; games: string[] }
+type History = { playTime: number; lastRunDate?: string; hideFromRecentGames?: boolean }
 export type Shelf = { key: string; name: string; ids: string[] }
 
 export function buildShelves(
   games: string[],
   collections: Collection[],
-  playTime: (id: string) => number,
-  labels: { all: string; frequent: string }
+  history: (id: string) => History | undefined,
+  labels: { all: string; recent: string; frequent: string }
 ): Shelf[] {
   const available = new Set(games)
   const shelves: Shelf[] = [{ key: 'all', name: labels.all, ids: games }]
-  const frequent = games
-    .map((id) => ({ id, time: playTime(id) }))
-    .filter((row) => row.time > 0)
-    .sort((a, b) => b.time - a.time)
-    .slice(0, columns)
-    .map((row) => row.id)
-  if (frequent.length) shelves.push({ key: 'frequent', name: labels.frequent, ids: frequent })
+  const played = games.flatMap((id) => {
+    const record = history(id)
+    if (!record || record.hideFromRecentGames) return []
+    return [{ id, recent: Date.parse(record.lastRunDate ?? ''), frequent: record.playTime }]
+  })
+  for (const key of ['recent', 'frequent'] as const) {
+    const ids = played
+      .filter((row) => row[key] > 0)
+      .sort((a, b) => b[key] - a[key])
+      .slice(0, columns)
+      .map((row) => row.id)
+    if (ids.length) shelves.push({ key, name: labels[key], ids })
+  }
   for (const c of [...collections].sort((a, b) => a.sort - b.sort)) {
     const ids = [...new Set(c.games.filter((id) => available.has(id)))]
     if (ids.length) shelves.push({ key: 'collection/' + c._id, name: c.name, ids })
@@ -108,12 +115,13 @@ export function navigate(focus: Focus, shelves: Shelf[], action: Move): Focus {
     const home = focus.row ? { id: lib.home, row: focus.row } : { id: lib.home }
     return { ...home, id: resolveFocus(home, shelves).id }
   }
-  if (action === 'confirm') return focus.row ? pickCover(focus, id) : { id }
+  if (action === 'confirm') return pickCover(focus, id)
   if (action === 'next' || action === 'previous') {
     const next =
       shelves[wrap(shelves.indexOf(shelf) + (action === 'next' ? 1 : -1), shelves.length)]
     const remembered = { ...lib.remembered, [shelf.key]: id }
-    const target = remembered[next.key]
+    // The first visit to Recent is a shortcut back to the last game played.
+    const target = remembered[next.key] ?? (next.key === 'recent' ? next.ids[0] : id)
     return {
       ...focus,
       id: next.ids.includes(target) ? target : next.ids.includes(id) ? id : (next.ids[0] ?? ''),
@@ -135,7 +143,7 @@ export function navigate(focus: Focus, shelves: Shelf[], action: Move): Focus {
   return { ...focus, id: ids[dest] }
 }
 
-// The touch shelf can browse a collection directly. A grid visit keeps the
+// The shelf can browse a collection directly. A grid visit keeps the
 // original shelf until a tile is chosen, so Back can always undo the visit.
 export function pickCover(focus: Focus, id: string): Focus {
   const position = focus.library ?? focus.row

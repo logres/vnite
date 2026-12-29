@@ -400,14 +400,51 @@ html:has(> body > .bp) {
 }
 .bp-shelf-group {
   position: absolute;
-  inset: auto 0 calc(100% + 2.3vh) auto;
+  inset: auto 0 100% auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55em;
+  padding-bottom: 1.6vh;
   max-width: min(38vw, 65vh);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  font-size: 1.1em;
   font-weight: 560;
   text-shadow: 0 1px 8px #000d;
+}
+.bp-shelf-group > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bp-shelf-group .bp-shoulder {
+  flex: none;
+  font-size: 0.84em;
+}
+.bp-shelf-group .bp-shoulder:has(span) {
+  border: 0;
+  border-radius: 50%;
+  width: 2em;
+  height: 2em;
+  min-width: 0;
+  padding: 0;
+}
+.bp-shelf-group .bp-shoulder span {
+  width: 1.65em;
+  height: 1.65em;
+}
+.bp-shelf:hover .bp-shelf-group,
+.bp-shelf:focus-within .bp-shelf-group {
+  pointer-events: auto;
+}
+.bp-shelf:not(:hover, :focus-within) .bp-shelf-group[data-quiet='true'] {
+  opacity: 0;
+}
+.bp-shelf:not(:hover, :focus-within) .bp-shelf-group[data-quiet='true'] button {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bp-shelf-group {
+    transition: opacity 150ms ease;
+  }
 }
 .bp[data-touch='true'],
 .bp[data-touch='true'] button {

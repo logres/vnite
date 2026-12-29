@@ -34,7 +34,7 @@ const clips = {
 export function navigationCue(from: Focus, to: Focus, action: Move | 'page'): Cue | undefined {
   if (!from.id || !to.id) return
   if (from.library && !to.library) return action === 'back' ? 'back' : 'confirm'
-  if (from.library?.key !== to.library?.key) return 'section'
+  if (from.library?.key !== to.library?.key || from.row?.key !== to.row?.key) return 'section'
   if (from.id === to.id) return
   if (action === 'previous' || action === 'next' || action === 'page') return 'section'
   return 'move'

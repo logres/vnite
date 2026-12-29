@@ -1,5 +1,6 @@
 import { NSFWBlurLevel } from '@appTypes/models'
 import { useMatch } from '@tanstack/react-router'
+import { TvMinimalPlay } from 'lucide-react'
 import { Button } from '@ui/button'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -76,7 +77,7 @@ export function BigPictureButton(): React.JSX.Element {
         aria-keyshortcuts="F11"
         onClick={toggle}
       >
-        <span className="icon-[mdi--gamepad-variant-outline] w-5 h-5" />
+        <TvMinimalPlay className="size-[18px]" aria-hidden="true" />
       </Button>
       {(mounted || prepared) &&
         createPortal(
@@ -175,11 +176,16 @@ function BigPicture({
     return buildShelves(
       sortGames(sort, local),
       Object.values(collections),
-      (key) =>
-        meta[key]?.hideFromRecentGames
-          ? 0
-          : getGameStore(key).getState().getValue('record.playTime'),
-      { all: t('bigPicture.all'), frequent: t('bigPicture.frequent') }
+      (key) => ({
+        playTime: getGameStore(key).getState().getValue('record.playTime'),
+        lastRunDate: meta[key].lastRunDate,
+        hideFromRecentGames: meta[key].hideFromRecentGames
+      }),
+      {
+        all: t('bigPicture.all'),
+        recent: t('bigPicture.recent'),
+        frequent: t('bigPicture.frequent')
+      }
     )
   }, [collections, ids, meta, paths, sort, t])
   const [focus, setFocus] = useState<Focus>(() => ({
@@ -243,8 +249,11 @@ function BigPicture({
   function move(action: Move): void {
     select(navigate(cursor.current, shelves, action), action)
   }
+  function changeGroup(direction: 'previous' | 'next'): void {
+    if (shelves.length > 1) select(switchShelf(cursor.current, shelves, direction), direction)
+  }
   function choose(key: string): void {
-    select(focus.row ? pickCover(focus, key) : { id: key }, 'confirm')
+    select(pickCover(cursor.current, key), 'confirm')
   }
   function openCover(key: string): void {
     if (phase === 'open' && !library && !clean && key === id) void launch()
@@ -390,12 +399,12 @@ function BigPicture({
       else handle('back')
     },
     pick: (key) => {
-      if (visible.includes(key)) select(pickCover(cursor.current, key), 'confirm')
+      if (visible.includes(key)) choose(key)
     },
     swipe: (direction) => {
       if (!id || handingOff) return
       if (direction === 'next' || direction === 'previous') {
-        select(switchShelf(cursor.current, shelves, direction), direction)
+        changeGroup(direction)
       } else if (library && pages > 1) {
         changePage(direction === 'right' ? 1 : -1)
       } else {
@@ -423,6 +432,8 @@ function BigPicture({
     } else if (clean) {
       if (action === 'left' || action === 'right') move(action)
       else toggleControls()
+    } else if (action === 'previousGroup' || action === 'nextGroup') {
+      changeGroup(action === 'nextGroup' ? 'next' : 'previous')
     } else if (action === 'escape' || action === 'back') {
       if (library) move('back')
       else if (action === 'escape' || !id) close()
@@ -498,20 +509,21 @@ function BigPicture({
   }
   function shoulder(next: boolean): React.JSX.Element {
     const label = t(next ? 'bigPicture.nextGroup' : 'bigPicture.previousGroup')
+    const shortcut = library ? (next ? 'E' : 'Q') : next ? ']' : '['
+    const button = library ? (next ? 'RB' : 'LB') : next ? 'RT' : 'LT'
     return (
       <button
         type="button"
         className="bp-shoulder"
         aria-label={label}
-        title={label + (next ? ' (E)' : ' (Q)')}
-        onClick={() => move(next ? 'next' : 'previous')}
+        title={label + ' (' + shortcut + ' / ' + button + ')'}
+        aria-keyshortcuts={shortcut}
+        onClick={() => changeGroup(next ? 'next' : 'previous')}
       >
-        {touch ? (
+        {touch || (!connected && !library) ? (
           <span className={next ? 'icon-[mdi--chevron-right]' : 'icon-[mdi--chevron-left]'} />
-        ) : next ? (
-          'RB'
         ) : (
-          'LB'
+          button
         )}
       </button>
     )
@@ -697,10 +709,15 @@ function BigPicture({
         ) : (
           id && (
             <section ref={strip} className="bp-shelf" aria-label={t('bigPicture.library')}>
-              {shelves.length > 1 && (touch || focus.row) && (
-                <span className="bp-shelf-group" aria-live="polite">
-                  {shelf.name}
-                </span>
+              {shelves.length > 1 && (
+                <div
+                  className="bp-shelf-group"
+                  data-quiet={!touch && !connected && shelf.key === 'all'}
+                >
+                  {shoulder(false)}
+                  <span aria-live="polite">{shelf.name}</span>
+                  {shoulder(true)}
+                </div>
               )}
               {visible.length > 1 && arrow('left')}
               {visible.map(cover)}

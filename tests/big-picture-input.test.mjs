@@ -36,6 +36,8 @@ test('face buttons, shoulders and stick clicks trigger on rising edges', () => {
     [3, 'library'],
     [4, 'previous'],
     [5, 'next'],
+    [6, 'previousGroup'],
+    [7, 'nextGroup'],
     [10, 'effects'],
     [11, 'music']
   ]) {
@@ -43,6 +45,16 @@ test('face buttons, shoulders and stick clicks trigger on rising edges', () => {
     assert.equal(reader.poll([pad(0, [button])], button * 100 + 10), null)
     reader.poll([pad()], button * 100 + 20)
   }
+})
+
+test('light pressure and a wavering half pull never skip a second group', () => {
+  const reader = createGamepadReader()
+  const controller = pad()
+  const moves = [0.1, 0.6, 0.48, 0.58, 1, 0.1, 0.75].map((value, i) => {
+    controller.buttons[7] = { value, pressed: value > 0.05, touched: true }
+    return reader.poll([controller], i * 200)
+  })
+  assert.deepEqual(moves, [null, 'nextGroup', null, null, null, null, 'nextGroup'])
 })
 
 test('D-pad repeats after a delay and stops on release', () => {
