@@ -1,6 +1,6 @@
 # Big Picture
 
-Open the gamepad button in the title bar or press **Start** while Vnite has focus. A controller must be exposed by Chromium with the standard button layout. If the controller has just been connected, press a button once to make it visible.
+Click the TV button in the title bar or press **Start** while Vnite has focus. A controller must be exposed by Chromium with the standard button layout. If the controller has just been connected, press a button once to make it visible.
 
 | Controller | Keyboard | Action |
 | --- | --- | --- |
@@ -10,6 +10,7 @@ Open the gamepad button in the title bar or press **Start** while Vnite has focu
 | A / Cross | Enter | Select in the grid, play or resume from the shelf |
 | B / Circle | Right-click | Leave the grid or hide and restore the controls |
 | LB / RB | Q / E or Page Up / Page Down | Jump along the shelf or switch groups in the grid |
+| LT / RT or L2 / R2 | `[` / `]` | Switch groups on the shelf or in the grid |
 | X / Square | X | Switch between background and poster |
 | L3 | S | Cycle interface sounds through Soft, Normal and Off |
 | R3 | M | Toggle music |
@@ -17,9 +18,11 @@ Open the gamepad button in the title bar or press **Start** while Vnite has focu
 
 ### Covers and touch
 
+Recent shows up to five games in order of last play. Frequent shows up to five by total playtime. Both respect library visibility and the setting to hide a game from recent games. Empty groups are skipped.
+
 Click or tap a shelf cover once to select it in place. Double-click or double-tap the same cover to launch. You can also select a cover and press Play. Swipe left or right on the artwork or covers to browse. Swipe up or down to change groups. Each group remembers the selection during this visit.
 
-In the grid, swipe horizontally to turn pages when more than one page is available. Tap a cover to return to the shelf with that title selected. The back arrow returns to the original shelf. Tap the main artwork to hide the controls and tap again to bring them back.
+In the grid, swipe horizontally to turn pages when more than one page is available. Confirm a cover with a tap, click, A or Enter to return to the shelf in the chosen group. Back restores the original group and selection. Tap the main artwork to hide the controls and tap again to bring them back.
 
 An extra finger cancels the current one-finger gesture. Lift all fingers before trying again. Touch handling is scoped to the Big Picture view. For streaming, send native touch events from the client. A client that translates a tap into a mouse click uses the mouse controls instead.
 
