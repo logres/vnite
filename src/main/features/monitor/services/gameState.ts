@@ -103,6 +103,8 @@ function getLocalGamePair(doc: gameLocalDoc): [string, string] | undefined {
   }
   const monitorPath = doc.launcher[`${mode}Config`]?.monitorPath
   if (!monitorPath) {
+    // Entries kept for their play history can intentionally have no local file.
+    if (mode === 'file' && !doc.path?.gamePath && !doc.launcher.fileConfig?.path) return undefined
     log.warn(
       `[Monitor] Detected an undefined monitorPath. Local doc id: ${doc._id}, mode: ${mode}, game path: ${doc?.path?.gamePath}`
     )

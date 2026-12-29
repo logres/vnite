@@ -20,7 +20,6 @@ import { AuthManager, handleAuthCallback } from './features/account'
 import { GameScannerManager } from './features/adder'
 import { setupProcessMonitor, stopProcessMonitor } from './features/monitor'
 import { setupScraper } from './features/scraper'
-import { primeGoogleImageSearchSession } from './features/scraper/providers/google/common'
 import {
   checkPortableMode,
   initI18n,
@@ -397,8 +396,6 @@ app.whenReady().then(async () => {
     // dock icon is clicked and there are no other windows open.
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
-
-  void primeGoogleImageSearchSession()
 })
 
 // Quit when all windows are closed, except on macOS. There, it's common

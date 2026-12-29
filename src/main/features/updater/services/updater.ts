@@ -40,7 +40,10 @@ export async function setupAutoUpdater(): Promise<void> {
   })
 
   autoUpdater.on('update-not-available', (info) => {
-    log.info('[AppUpdater] Currently in the latest version:', info.version)
+    log.info('[AppUpdater] No newer release', {
+      installed: autoUpdater.currentVersion.version,
+      published: info.version
+    })
     ipcManager.send('updater:update-not-available')
   })
 

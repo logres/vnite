@@ -11,7 +11,7 @@ const GOOGLE_IMAGE_SEARCH_BASE_URL = 'https://www.google.com/search'
 const GOOGLE_IMAGE_SEARCH_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36'
 
-// Challenge warm-up
+// Session verification is only needed when an actual image search has no results.
 const GOOGLE_IMAGE_SEARCH_CHALLENGE_TIMEOUT_MS = 30_000
 const GOOGLE_IMAGE_SEARCH_CHALLENGE_POLL_INTERVAL_MS = 1_000
 const GOOGLE_IMAGE_SEARCH_POST_VERIFY_DELAY_MS = 750
@@ -141,24 +141,6 @@ export async function gis(searchTerm: string, options: Options = {}): Promise<Re
   }
 
   return results
-}
-
-export async function primeGoogleImageSearchSession(): Promise<void> {
-  try {
-    const body = await fetchGoogleImageSearchPage(GOOGLE_IMAGE_SEARCH_CHALLENGE_URL)
-
-    const results = extractGoogleImageSearchResults(body)
-    if (results.length > 0) {
-      log.info(`[GIS] Google image search warm-up completed without challenge.`)
-      return
-    }
-
-    log.info('[GIS] Google image search warm-up returned no image results. Opening helper window.')
-    await ensureGoogleChallengeResolved()
-    log.info('[GIS] Google image search warm-up completed after session verification.')
-  } catch (error) {
-    log.warn(`[GIS] Google image search warm-up failed: ${String(error)}`)
-  }
 }
 
 async function fetchGoogleImageSearchPage(url: string): Promise<string> {
