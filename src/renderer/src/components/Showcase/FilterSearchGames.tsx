@@ -13,7 +13,6 @@ import { useConfigState } from '~/hooks'
 import { sortGames } from '~/stores/game'
 import { cn } from '~/utils'
 import { useLibraryResults } from '../Librarybar/LibraryResults'
-import { BigGamePoster } from './posters/BigGamePoster'
 import { GamePoster } from './posters/GamePoster'
 
 export function FilterSearchGamesComponent({
@@ -32,15 +31,7 @@ export function FilterSearchGamesComponent({
       </div>
     )
   }
-  if (mode === 'search' && games.length === 1) {
-    return (
-      <GameSelectionProvider scopeId="showcase:search" orderedGameIds={games}>
-        <div className="@container mx-auto w-full max-w-[1440px] px-5 pb-6">
-          <BigGamePoster key={games[0]} gameId={games[0]} groupId="0" featured />
-        </div>
-      </GameSelectionProvider>
-    )
-  }
+
   return (
     <GameSelectionProvider scopeId={`showcase:${mode}`} orderedGameIds={games}>
       <div className={cn('flex flex-col gap-3 h-full bg-transparent')}>
