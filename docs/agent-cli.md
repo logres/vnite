@@ -20,6 +20,8 @@ $missing.data.games | Select-Object id, name, directory, bgm
 
 每次调用向标准输出写一条 UTF-8 JSON。成功时读取 `version`、`ok` 和 `data`。失败时读取 `error.code`、`error.message` 以及可能存在的 `data`。当前协议版本为 `1`。`--json` 可以省略。扫描和配乐操作默认预览，也可显式传 `--dry-run`，与 `--apply` 互斥。
 
+**沙箱中的 Agent** 如果托盘里的 Vnite 明明在运行，命令却找不到程序或返回 `NOT_RUNNING`，先检查当前进程的 `LOCALAPPDATA` 是否指向隔离目录。按宿主的权限流程，在同一 Windows 用户的正常会话里运行 `vnite-cli.exe status`。无需重新启动 Vnite、复制会话文件或直接访问数据库。
+
 ### 扫描
 
 1. 从 `status` 的 `data.scanners` 取得配置的扫描器 ID、路径和数据源。`data.scan` 给出当前或最近一次扫描进度。
