@@ -199,7 +199,6 @@ function BigPicture({
   const { id, shelf, index } = resolveFocus(focus, shelves)
   const library = !!focus.library
   const strip = useShelfMotion(id, library || phase !== 'open')
-  const compact = library && shelf.ids.length <= columns
   const running = runningGames.includes(id)
   // Only a launch from this shelf owns the transition. A failed launch and
   // game:exiting both remove the running id, revealing the controls immediately.
@@ -234,9 +233,11 @@ function BigPicture({
     return !!meta[key].nsfw && privacy >= NSFWBlurLevel.BlurImage
   }
   function select(next: Focus, action: Move | 'page'): void {
-    if (launching.current || handingOff) return
+    if (launching.current || handingOff || next === cursor.current) return
     entryPending.current = false
-    setShelfAnchor(!library && action === 'confirm' ? visible[0] : undefined)
+    // A cancelled grid visit should leave every cover where it was.
+    if (!next.library && action !== 'back')
+      setShelfAnchor(!library && action === 'confirm' ? visible[0] : undefined)
     setHover('')
     // A burst can arrive before React commits the previous input. Keep sound
     // tied to accepted moves, never to rerenders, sorting or restored focus.
@@ -520,7 +521,7 @@ function BigPicture({
         aria-keyshortcuts={shortcut}
         onClick={() => changeGroup(next ? 'next' : 'previous')}
       >
-        {touch || (!connected && !library) ? (
+        {touch || !connected ? (
           <span className={next ? 'icon-[mdi--chevron-right]' : 'icon-[mdi--chevron-left]'} />
         ) : (
           button
@@ -548,7 +549,6 @@ function BigPicture({
       tabIndex={-1}
       data-empty={!id}
       data-library={library}
-      data-compact={compact}
       data-poster={showPoster}
       data-clean={clean}
       data-handoff={handingOff}
@@ -572,12 +572,7 @@ function BigPicture({
     >
       <div className="bp-scene" aria-hidden="true">
         {id && !hideArt(id) && (
-          <Backdrop
-            id={id}
-            poster={showPoster}
-            grid={library && !compact}
-            active={phase === 'open'}
-          />
+          <Backdrop id={id} poster={showPoster} grid={library} active={phase === 'open'} />
         )}
         <div className="bp-shade" />
         <div className="bp-veil" />

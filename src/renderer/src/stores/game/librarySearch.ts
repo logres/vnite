@@ -12,28 +12,23 @@ function compact(text: string): string {
 
 // Game store edits replace the document. Keying by metadata lets a changed
 // title invalidate its own search text without retaining old documents.
-const primary = new WeakMap<Metadata, string>()
-const full = new WeakMap<Metadata, string>()
+const index = new WeakMap<Metadata, string>()
 
-function searchable(game: Metadata, extended: boolean, literal: boolean): string {
-  const index = extended ? full : primary
+function searchable(game: Metadata, literal: boolean): string {
   const cached = !literal && index.get(game)
   if (typeof cached === 'string') return cached
 
-  const fields = extended
-    ? Object.values(game)
-    : [
-        game.name,
-        game.originalName,
-        game.sortName,
-        game.genres,
-        game.developers,
-        game.publishers,
-        game.releaseDate,
-        game.tags,
-        game.platforms
-      ]
-  const text = fields
+  const text = [
+    game.name,
+    game.originalName,
+    game.sortName,
+    game.genres,
+    game.developers,
+    game.publishers,
+    game.releaseDate,
+    game.tags,
+    game.platforms
+  ]
     .flat()
     .filter((value): value is string => typeof value === 'string')
     .map(literal ? normalize : compact)
@@ -52,15 +47,10 @@ export function searchLibrary(
   const literal = normalize(query).trim()
   if (!literal) return [...ids]
   const terms = literal.split(/\s+/).map(compact).filter(Boolean)
-  const find = (extended: boolean): string[] =>
-    ids.filter((id) => {
-      const game = metadata(id)
-      if (!game) return false
-      const text = searchable(game, extended, !terms.length)
-      return terms.length ? terms.every((term) => text.includes(term)) : text.includes(literal)
-    })
-
-  // Search descriptions and source IDs only when the common fields have no hits.
-  const results = find(false)
-  return results.length ? results : find(true)
+  return ids.filter((id) => {
+    const game = metadata(id)
+    if (!game) return false
+    const text = searchable(game, !terms.length)
+    return terms.length ? terms.every((term) => text.includes(term)) : text.includes(literal)
+  })
 }

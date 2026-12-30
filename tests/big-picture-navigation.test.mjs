@@ -65,6 +65,16 @@ test('recent uses the last session and frequent uses play time, respecting hidde
   assert.equal(back.id, '21')
   assert.equal(switchShelf(back, many, 'next').id, '23')
 })
+test('unused directions leave the current selection and shelf position alone', () => {
+  const selected = { id: '3' }
+  assert.equal(navigate(selected, shelves, 'down'), selected)
+  const single = buildShelves(['3'], [], () => undefined, labels)
+  assert.equal(navigate(selected, single, 'right'), selected)
+  const grid = navigate(selected, single, 'up')
+  assert.equal(navigate(grid, single, 'down'), grid)
+  assert.equal(navigate(grid, single, 'left'), grid)
+})
+
 test('home and grid each reach all 25 games in at most four moves from every start', () => {
   for (const grid of [true, false])
     for (const start of ids) {

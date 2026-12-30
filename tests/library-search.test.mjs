@@ -38,7 +38,7 @@ test('terms combine across titles, developer, tags and date inside the supplied 
   assert.deepEqual(matches('校园 Mini AQUAPLUS'), ['second'])
   assert.deepEqual(matches('white album'), ['second'])
   assert.deepEqual(matches('winter'), [])
-  assert.deepEqual(matches('冬天'), ['second'])
+  assert.deepEqual(matches('冬天'), [])
   assert.deepEqual(matches('   '), ids)
   assert.deepEqual(matches('!!!'), [])
   assert.deepEqual(
@@ -51,7 +51,26 @@ test('terms combine across titles, developer, tags and date inside the supplied 
   )
 })
 
-test('typing reuses normalized fields, reads descriptions on demand and sees edits immediately', () => {
+test('narrowing the query never silently switches to plot text or source IDs', () => {
+  const scope = [
+    { name: '京都' },
+    { name: '夜行', description: '都市生活', vndbId: 'v1337' },
+    { name: '灯塔', description: '远离都市' }
+  ]
+  const ids = Object.keys(scope)
+  for (const query of ['都市', '夜行 都市', 'v1337']) {
+    assert.deepEqual(
+      searchLibrary(query, ids, (id) => scope[id]),
+      []
+    )
+  }
+  assert.deepEqual(
+    searchLibrary('都', ids, (id) => scope[id]),
+    ['0']
+  )
+})
+
+test('typing reuses normalized fields, skips descriptions and sees edits immediately', () => {
   let titles = 0
   let descriptions = 0
   let document = {
@@ -74,9 +93,9 @@ test('typing reuses normalized fields, reads descriptions on demand and sees edi
   assert.equal(titles, 1)
   for (const query of ['冬天', '街道', '不存在']) {
     const matches = searchLibrary(query, ['one'], () => document)
-    assert.deepEqual(matches, query === '不存在' ? [] : ['one'])
+    assert.deepEqual(matches, [])
   }
-  assert.equal(descriptions, 1)
+  assert.equal(descriptions, 0)
   document = { name: '春日', description: '雨中的车站' }
   assert.deepEqual(
     searchLibrary('星海', ['one'], () => document),
@@ -87,7 +106,7 @@ test('typing reuses normalized fields, reads descriptions on demand and sees edi
     []
   )
   assert.deepEqual(
-    searchLibrary('春日 车站', ['one'], () => document),
+    searchLibrary('春日', ['one'], () => document),
     ['one']
   )
 })

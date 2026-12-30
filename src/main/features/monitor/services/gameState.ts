@@ -1,36 +1,9 @@
-import type { gameLocalDoc, TouchGestureProfile, TouchGestureAction } from '@appTypes/models'
+import type { gameLocalDoc } from '@appTypes/models'
 import log from 'electron-log/main.js'
 
 export interface ProcessObservation {
   pid: number
   path: string
-}
-
-export interface TouchTarget extends ProcessObservation {
-  extendTaps?: boolean
-  swipeUp?: TouchGestureAction
-  swipeDown?: TouchGestureAction
-  twoFingerTap?: TouchGestureAction
-}
-
-const validActions = new Set<TouchGestureAction>([
-  'off',
-  'wheelUp',
-  'wheelDown',
-  'backspace',
-  'pageUp',
-  'pageDown',
-  'rightClick',
-  'escape'
-])
-
-function active(config?: TouchGestureProfile | null): config is TouchGestureProfile {
-  if (config?.enabled !== true) return false
-  const actions = [config.swipeUp, config.swipeDown, config.twoFingerTap]
-  return (
-    actions.every((action) => validActions.has(action)) &&
-    actions.some((action) => action !== 'off')
-  )
 }
 
 export interface GameEvent {
@@ -49,18 +22,11 @@ function normalizeGamePath(path: string): string {
 
 // normalized monitor path (directory, executable path, or filename) -> game ID.
 const known = new Map<string, string>()
-// Undefined inherits the library profile. Null prevents fallback for a stale
-// executable or an explicit engine-level native touch preference.
-const touchClicks = new Map<
-  string,
-  { path: string; extendTaps: boolean; profile?: TouchGestureProfile | null }
->()
 const running = new Map<string, { id: string; pid: number; path: string }>()
 
 // Setup the path index from local game documents; running records survive replacement.
 export function replace(docs: gameLocalDoc[]): void {
   known.clear()
-  touchClicks.clear()
   for (const doc of docs) updateKnownGame(doc._id, doc)
 }
 
@@ -70,27 +36,6 @@ export function updateKnownGame(gameId: string, doc?: gameLocalDoc): void {
   if (!doc) return
   const pair = getLocalGamePair(doc)
   if (pair) add(pair[1], pair[0])
-  if (!pair) return
-  const { mode, fileConfig } = doc.launcher
-  const tracker = doc.launcher[`${mode}Config`]
-  const executable = /^[a-z]:[\\/].+\.exe$/i
-  const viaTracker = mode !== 'file' || !executable.test(fileConfig?.path)
-  // A shortcut, script or URL need not launch its tracker directly. Only a
-  // full tracked executable can bind gestures. A folder or filename cannot.
-  if (viaTracker && tracker.monitorMode !== 'file') return
-  const selected = viaTracker ? tracker.monitorPath : fileConfig.path
-  if (typeof selected !== 'string' || !executable.test(selected)) return
-  const path = normalizeGamePath(selected)
-  const extendTaps = !viaTracker && selected === doc.launcher.touchClickPath
-  const config = doc.launcher.touchGestures
-  let profile: TouchGestureProfile | null | undefined
-  if (config != null) {
-    profile =
-      config.path === selected && (config.viaTracker === true) === viaTracker ? config : null
-  } else if (doc.launcher.kirikiriTouch === 'native' || mode !== 'file') {
-    profile = null
-  }
-  touchClicks.set(gameId, { path, extendTaps, profile })
 }
 
 function getLocalGamePair(doc: gameLocalDoc): [string, string] | undefined {
@@ -118,7 +63,6 @@ function add(path: string, id: string): void {
 }
 
 export function remove(id: string, preserveRunning: boolean): void {
-  touchClicks.delete(id)
   for (const [path, gameId] of known) if (gameId === id) known.delete(path)
   if (!preserveRunning) for (const [key, game] of running) if (game.id === id) running.delete(key)
 }
@@ -137,37 +81,6 @@ export function find(pid: number): { id: string; pid: number; path: string } | u
 // is still being loaded. Do not let a second launch slip through that gap.
 export function observedGameIds(): string[] {
   return [...new Set(Array.from(running.values(), (game) => game.id))]
-}
-
-export function touchClickTargets(defaults?: TouchGestureProfile): TouchTarget[] {
-  const targets: TouchTarget[] = []
-  for (const { id, pid, path } of running.values()) {
-    const target = touchClicks.get(id)
-    if (target?.path !== path) continue
-    const { extendTaps, profile = defaults } = target
-    if (active(profile)) {
-      const { swipeUp, swipeDown, twoFingerTap } = profile
-      targets.push({ pid, path, extendTaps, swipeUp, swipeDown, twoFingerTap })
-    } else if (extendTaps) {
-      targets.push({ pid, path })
-    }
-  }
-  return targets
-}
-
-export function sameTouchTargets(a: TouchTarget[], b: TouchTarget[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every(
-      (target, i) =>
-        target.pid === b[i].pid &&
-        target.path === b[i].path &&
-        target.extendTaps === b[i].extendTaps &&
-        target.swipeUp === b[i].swipeUp &&
-        target.swipeDown === b[i].swipeDown &&
-        target.twoFingerTap === b[i].twoFingerTap
-    )
-  )
 }
 
 export function observeProcess(message: {

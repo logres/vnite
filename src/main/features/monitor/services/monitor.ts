@@ -2,8 +2,6 @@ import {
   DEFAULT_CONFIG_VALUES,
   TimerStatus,
   type configDocs,
-  type configLocalDocs,
-  type TouchGestureProfile,
   type gameLocalDoc,
   type GameTimerStatus
 } from '@appTypes/models'
@@ -57,21 +55,6 @@ let foregroundUpdate: Promise<void> = Promise.resolve()
 let pendingEvents: GameEvent[] = []
 let flushing: Promise<void> | undefined
 
-let tapTargets: games.TouchTarget[] = []
-let gestureDefaults: TouchGestureProfile | undefined
-
-function syncTouchClicks(): void {
-  if (process.platform !== 'win32') return
-  const next = monitorStarted ? games.touchClickTargets(gestureDefaults) : []
-  if (games.sameTouchTargets(tapTargets, next)) return
-  try {
-    native.setTouchClickTargets(next)
-    tapTargets = next
-  } catch (error) {
-    log.warn('[Monitor] Game touch controls unavailable', error)
-  }
-}
-
 // Setup monitoring with local game documents and observe later database changes.
 // A path can be either a folder or a file depends on `launcher.mode`.
 // Normalization is performed by gameState. We can hand over the path as it is.
@@ -80,14 +63,12 @@ export async function setupProcessMonitor(): Promise<void> {
   monitorStarted = true
 
   try {
-    const [allLocalGames, general, gestures] = await Promise.all([
+    const [allLocalGames, general] = await Promise.all([
       GameDBManager.getAllGamesLocal(),
-      ConfigDBManager.getConfigValue('general'),
-      ConfigDBManager.getConfigLocalValue('game.launcher.touchGestures').catch(() => undefined)
+      ConfigDBManager.getConfigValue('general')
     ])
 
     // Apply the initial snapshot before subscribing to subsequent database changes.
-    gestureDefaults = gestures
     games.replace(Object.values(allLocalGames))
 
     foregroundWaitTime =
@@ -101,10 +82,6 @@ export async function setupProcessMonitor(): Promise<void> {
       if (change.dbName === 'game-local') {
         const doc = change.data._deleted ? undefined : (change.data as gameLocalDoc)
         games.updateKnownGame(change.docId, doc)
-        syncTouchClicks()
-      } else if (change.dbName === 'config-local' && change.docId === 'game') {
-        gestureDefaults = (change.data as configLocalDocs['game']).launcher?.touchGestures
-        syncTouchClicks()
       } else if (change.dbName === 'config' && change.docId === 'general') {
         const config = change.data as configDocs['general']
 
@@ -122,7 +99,6 @@ export async function setupProcessMonitor(): Promise<void> {
 
     const removeDeletionListener = eventBus.on('game:deleted', async ({ gameId }) => {
       games.remove(gameId, false)
-      syncTouchClicks()
       pendingEvents = pendingEvents.filter((event) => event.id !== gameId)
       removeGameSession(gameId)
       await refreshTimerStatus()
@@ -160,7 +136,6 @@ function handleCollectorEvent(event: CollectorEvent): void {
 // Stop the independent collector; timer state is owned by the TypeScript host.
 export async function stopProcessMonitor(): Promise<void> {
   monitorStarted = false
-  syncTouchClicks()
   for (const session of sessions.values()) session.stopExitWatch()
   unsubscribeChanges?.()
   unsubscribeChanges = undefined
@@ -249,7 +224,6 @@ function invalidateForeground(): void {
 // Observation updates are synchronous. Business effects are delivered in order
 // separately; a failed event must not block subsequent game events.
 function applyChanges(changes: GameEvent[]): void {
-  syncTouchClicks()
   for (const event of changes) {
     // A pending foreground observation takes precedence over process discovery,
     // including processes first reported by a reconnect snapshot.

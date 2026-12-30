@@ -14,10 +14,8 @@ import {
   SelectValue
 } from '~/components/ui/select'
 import { Separator } from '~/components/ui/separator'
-import { Switch } from '~/components/ui/switch'
 import { useGameLocalState } from '~/hooks'
 import { cn } from '~/utils'
-import { GameTouchSettings } from './GameTouchSettings'
 
 export interface FileLauncherHandle {
   save: () => Promise<void>
@@ -93,8 +91,6 @@ function FileLauncherComponent(
     true
   )
   const [saved] = useGameLocalState(gameId, 'launcher.fileConfig')
-  const [touchClickPath, setTouchClickPath] = useGameLocalState(gameId, 'launcher.touchClickPath')
-  const tapHint = React.useId()
   const [savingPath, setSavingPath] = useState(false)
   const [monitorMode, setMonitorMode] = useGameLocalState(gameId, 'launcher.fileConfig.monitorMode')
   const [monitorPath, setMonitorPath, saveMonitorPath, setMonitorPathAndSave] = useGameLocalState(
@@ -220,29 +216,6 @@ function FileLauncherComponent(
       {!savingPath && path === saved.path && !saved.args?.length && (
         <KirikiriTouchSetting key={path} gameId={gameId} path={path} />
       )}
-      {window.electron.process.platform === 'win32' &&
-        !savingPath &&
-        path === saved.path &&
-        /^[a-z]:[\\/].+\.exe$/i.test(path) && (
-          <>
-            <div className="whitespace-nowrap select-none">
-              {t('detail.properties.launcher.touch.extend')}
-            </div>
-            <div className="flex items-center gap-3">
-              <Switch
-                data-touch-click=""
-                aria-label={t('detail.properties.launcher.touch.extend')}
-                aria-describedby={tapHint}
-                checked={touchClickPath === path}
-                onCheckedChange={(on) => void setTouchClickPath(on ? path : '')}
-              />
-              <span id={tapHint} className="text-xs text-muted-foreground">
-                {t('detail.properties.launcher.touch.extendHint')}
-              </span>
-            </div>
-            <GameTouchSettings key={path} gameId={gameId} path={path} />
-          </>
-        )}
     </>
   )
 }

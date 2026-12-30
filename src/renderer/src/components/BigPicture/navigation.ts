@@ -98,18 +98,13 @@ export function navigate(focus: Focus, shelves: Shelf[], action: Move): Focus {
         id,
         library: { home: id, key: shelf.key, remembered: focus.row?.remembered ?? {} }
       }
+    if (ids.length === 1) return focus
     const jump = ids.length > columns ? columns : 1
-    const offset =
-      action === 'left'
-        ? -1
-        : action === 'right'
-          ? 1
-          : action === 'previous'
-            ? -jump
-            : action === 'next'
-              ? jump
-              : 0
-    return { ...focus, id: ids[wrap(index + offset, ids.length)] }
+    if (action === 'previous' || action === 'next')
+      return { ...focus, id: ids[wrap(index + (action === 'next' ? jump : -jump), ids.length)] }
+    if (action === 'left' || action === 'right')
+      return { ...focus, id: ids[wrap(index + (action === 'right' ? 1 : -1), ids.length)] }
+    return focus
   }
   if (action === 'back') {
     const home = focus.row ? { id: lib.home, row: focus.row } : { id: lib.home }
@@ -140,7 +135,7 @@ export function navigate(focus: Focus, shelves: Shelf[], action: Move): Focus {
     const height = Math.ceil((ids.length - col) / columns)
     dest = col + columns * wrap(row + (action === 'down' ? 1 : -1), height)
   }
-  return { ...focus, id: ids[dest] }
+  return dest === index ? focus : { ...focus, id: ids[dest] }
 }
 
 // The shelf can browse a collection directly. A grid visit keeps the

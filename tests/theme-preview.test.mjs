@@ -26,19 +26,24 @@ test('theme playback accepts local music and secure preview links only', () => {
   ])
     assert.equal(themeSource(invalid), undefined)
 })
-test('instrumental sidecars exclude unverified opening songs and generic themes', async () => {
+test('import binds only a single explicit BGM file in the game directory', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'vnite-theme-'))
   try {
-    await writeFile(path.join(dir, 'speaker.wav'), '')
+    for (const name of [
+      'OP.FLAC',
+      'theme.ogg',
+      'instrumental.ogg',
+      'op_instrumental.mp3',
+      'bgm.txt'
+    ])
+      await writeFile(path.join(dir, name), '')
     assert.equal(await findLocalTheme(dir), undefined)
-    await writeFile(path.join(dir, 'OP.FLAC'), '')
-    assert.equal(await findLocalTheme(undefined, path.join(dir, 'game.exe')), undefined)
-    await writeFile(path.join(dir, 'theme.ogg'), '')
-    assert.equal(await findLocalTheme(dir), undefined)
-    await writeFile(path.join(dir, 'instrumental.ogg'), '')
-    assert.equal(await findLocalTheme(dir), path.join(dir, 'instrumental.ogg'))
     await writeFile(path.join(dir, 'BGM.flac'), '')
     assert.equal(await findLocalTheme(dir), path.join(dir, 'BGM.flac'))
+    assert.equal(await findLocalTheme(), undefined)
+    assert.equal(await findLocalTheme('relative'), undefined)
+    await writeFile(path.join(dir, 'bgm.MP3'), '')
+    assert.equal(await findLocalTheme(dir), undefined)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

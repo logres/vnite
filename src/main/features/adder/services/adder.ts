@@ -1,4 +1,10 @@
-import { BatchGameInfo, DEFAULT_GAME_LOCAL_VALUES, DEFAULT_GAME_VALUES } from '@appTypes/models'
+import {
+  BatchGameInfo,
+  DEFAULT_GAME_LOCAL_VALUES,
+  DEFAULT_GAME_VALUES,
+  type gameDoc,
+  type gameLocalDoc
+} from '@appTypes/models'
 import {
   GameMetadata,
   getUpscalerBackendByPath,
@@ -40,6 +46,25 @@ type SupplementalMetadataField =
   | 'genres'
   | 'platforms'
   | 'relatedSites'
+
+async function prepareLocalGame(
+  game: gameDoc,
+  dirPath?: string,
+  gamePath?: string,
+  scanRoot?: string
+): Promise<gameLocalDoc> {
+  const local: gameLocalDoc = structuredClone(DEFAULT_GAME_LOCAL_VALUES)
+  local._id = game._id
+  local.utils.markPath = dirPath ?? ''
+  local.utils.rootPath = inferRootPath(local.utils.markPath, scanRoot)
+  local.path.gamePath = gamePath ?? ''
+  const bgm = await findLocalTheme(dirPath)
+  if (bgm) local.path.bgmAudio = bgm
+  if (local.utils.rootPath && (await isAutoCalculateStorageSizeEnabled())) {
+    game.record.storageSize = await calculateStorageSizeForPath(local.utils.rootPath)
+  }
+  return local
+}
 
 export async function addGameToDB({
   dataSource,
@@ -220,20 +245,7 @@ export async function addGameToDB({
             })
         : Promise.resolve(null)
 
-    const gameLocalDoc = JSON.parse(JSON.stringify(DEFAULT_GAME_LOCAL_VALUES))
-    gameLocalDoc._id = dbId
-    gameLocalDoc.utils.markPath = dirPath ?? ''
-    gameLocalDoc.utils.rootPath = inferRootPath(gameLocalDoc.utils.markPath, scanRoot)
-    gameLocalDoc.path.gamePath = gamePath ?? ''
-    const theme = await findLocalTheme(dirPath, gamePath)
-    if (theme) gameLocalDoc.path.bgmAudio = theme
-
-    // Calculate storage size if enabled
-    const autoCalculateSize = await isAutoCalculateStorageSizeEnabled()
-    if (autoCalculateSize && gameLocalDoc.utils.rootPath) {
-      gameDoc.record.storageSize = await calculateStorageSizeForPath(gameLocalDoc.utils.rootPath)
-    }
-
+    const gameLocalDoc = await prepareLocalGame(gameDoc, dirPath, gamePath, scanRoot)
     const hdArtwork =
       (await ConfigDBManager.getConfigValue('game.scraper.common.hdArtworkOnAdd')) !== false
 
@@ -514,21 +526,7 @@ export async function addGameToDBWithoutMetadata(
     gameDoc.record.addDate = new Date().toISOString()
     gameDoc.metadata.name = gameName
 
-    // Create a new game local document with default values, deep copy to avoid mutation
-    const gameLocalDoc = JSON.parse(JSON.stringify(DEFAULT_GAME_LOCAL_VALUES))
-    // Set the game local document properties
-    gameLocalDoc._id = dbId
-    gameLocalDoc.path.gamePath = gamePath ?? ''
-    const theme = await findLocalTheme(dirPath, gamePath)
-    if (theme) gameLocalDoc.path.bgmAudio = theme
-    gameLocalDoc.utils.markPath = dirPath ?? ''
-    gameLocalDoc.utils.rootPath = inferRootPath(gameLocalDoc.utils.markPath)
-
-    // Calculate storage size if enabled
-    const autoCalculateSize = await isAutoCalculateStorageSizeEnabled()
-    if (autoCalculateSize && gameLocalDoc.utils.rootPath) {
-      gameDoc.record.storageSize = await calculateStorageSizeForPath(gameLocalDoc.utils.rootPath)
-    }
+    const gameLocalDoc = await prepareLocalGame(gameDoc, dirPath, gamePath)
 
     await GameDBManager.setGame(dbId, gameDoc)
     await GameDBManager.setGameLocal(dbId, gameLocalDoc)
