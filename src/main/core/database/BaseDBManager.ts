@@ -440,8 +440,9 @@ export class BaseDBManager {
     docId: string,
     attachmentId: string,
     attachment: Buffer | string,
-    type?: string
-  ): Promise<void> {
+    type?: string,
+    expectedRevision?: string
+  ): Promise<boolean> {
     const db = this.getDatabase(dbName)
 
     // Convert attachment to buffer if it's a file path
@@ -456,47 +457,26 @@ export class BaseDBManager {
     }
 
     try {
-      const doc = await db.get(docId).catch((err) => {
-        if (err.name === 'not_found') {
-          return null
+      // Recheck the revision on every conflict retry, including a deletion.
+      const result = await db.upsert(docId, (doc: any) => {
+        if (expectedRevision !== undefined && doc._rev !== expectedRevision) return false
+        doc._attachments ??= {}
+        doc._attachments[attachmentId] = {
+          content_type: type,
+          data: attachment,
+          revpos: doc._rev ? parseInt(doc._rev, 10) + 1 : 1
         }
-        throw err
+        return doc
       })
-
-      if (doc) {
-        // Document exists, update it with the new attachment
-        await db.upsert(docId, (doc: any) => {
-          const prevrevpos = '_rev' in doc ? parseInt(doc._rev, 10) : 0
-          doc._attachments = doc._attachments || {}
-
-          doc._attachments[attachmentId] = {
-            content_type: type,
-            data: attachment,
-            revpos: prevrevpos + 1
-          }
-
-          return doc
-        })
-      } else {
-        // Document does not exist, create a new document and add the attachment
-        await db.put({
-          _id: docId,
-          _attachments: {
-            [attachmentId]: {
-              content_type: type,
-              data: attachment,
-              revpos: 1
-            }
-          }
-        })
-      }
+      if (!result.updated) return false
       // Notify the change to the renderer to sync the attachment content
       ipcManager.send('db:attachment-changed', {
         dbName,
         docId,
-        attachmentId: attachmentId,
+        attachmentId,
         timestamp: Date.now()
       })
+      return true
     } catch (error) {
       console.error('Error putting attachment:', error)
       throw error

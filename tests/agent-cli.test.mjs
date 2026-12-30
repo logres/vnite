@@ -29,6 +29,12 @@ test(
       assert.equal(help.ok, true)
       assert.ok(help.data.commands.some((line) => line.startsWith('scan ')))
       assert.ok(help.data.commands.some((line) => line.startsWith('bgm fill')))
+      for (const name of ['art audit', 'art preview', 'art set']) {
+        assert.ok(
+          help.data.commands.some((line) => line.startsWith(name)),
+          name
+        )
+      }
       await assert.rejects(run(exe, ['games'], options), (failure) => {
         assert.equal(failure.code, 3)
         assert.equal(JSON.parse(failure.stdout).error.code, 'NOT_RUNNING')

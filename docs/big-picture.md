@@ -1,6 +1,6 @@
 # Big Picture
 
-For library searches, scanner previews and local soundtrack assignments from scripts or agents, see the [Windows CLI](agent-cli.md). Run `vnite-cli.exe help` for the JSON command list. Writes require `--apply`.
+The [Windows CLI](agent-cli.md) lets agents search the library, preview scans, assign local soundtracks and inspect or import artwork. Run `vnite-cli.exe help` for the JSON command list. Writes require `--apply`.
 
 Click the TV button in the title bar or press **Start** while Vnite has focus. A controller must be exposed by Chromium with the standard button layout. If the controller has just been connected, press a button once to make it visible.
 

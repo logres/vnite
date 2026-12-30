@@ -49,6 +49,38 @@ $track = 'D:\Music\游戏名\Title Theme.flac'
 
 写入相同路径返回 `unchanged`。要替换已有绑定，先重新查询并核对，然后在预览和执行时都加上 `--replace`。只加 `--replace` 仍是预览。
 
+### 检查和补全图片
+
+`art audit` 按本机已安装的游戏逐一读取封面（`cover`）、背景（`background`）和 Logo（`logo`）的附件信息。忽略界面用于补位的其他图片。指定 `--id ID` 或 `--kind KIND` 可缩小范围。
+
+```powershell
+$report = & $v art audit --issues | ConvertFrom-Json
+if (-not $report.ok) { throw $report.error.message }
+$report.data.items | Select-Object name, kind, status, width, height, hasAlpha, belowTarget, id
+```
+
+`checked` 和 `attention` 分别统计检查过和建议复看的图片位置数。一款游戏最多计三项。省略 `--issues` 可以取得全部结果。
+
+- `missing` 表示没有对应附件。`unreadable` 表示无法读取文件或解析图片头。`present` 表示可以读取尺寸，完整解码需使用预览。
+- `belowTarget` 用来筛选尺寸。参考值为封面高度 2400 像素、背景 3840 × 2160、Logo 长边 600 像素。缺图、读不到图片、尺寸不足或 Logo 无透明通道都会列入复查。尺寸无法判断清晰度、是否放大过或素材来源。
+
+先核对作品和画面。预览最长边 768 像素，小图不放大。返回值为 `data.mime` 和 `data.base64`，可交给支持图片输入的调用方。不会生成临时图片。缺失的图片会返回 `NOT_FOUND`。
+
+```powershell
+$id = '替换为 games 返回的游戏 ID'
+$kind = 'background'
+$preview = & $v art preview --id $id --kind $kind | ConvertFrom-Json
+if ($preview.ok) {
+    $image = 'data:' + $preview.data.mime + ';base64,' + $preview.data.base64
+}
+$file = 'D:\Art\游戏名\key visual.webp'
+& $v art set --id $id --kind $kind --file $file
+```
+
+`art set` 支持静态 JPEG、PNG 和 WebP，单个输入不超过 32 MiB、2500 万像素，Logo 需有可见主体和透明背景。预览返回 `current` 和 `candidate`。核对无误后加入 `--apply`。已有图片须在预览和执行时都加 `--replace`。相同内容返回 `unchanged`，写入前记录发生变化会返回 `CONFLICT`。完成后用 `art audit --id ID` 或 `art preview` 复查。
+
+图片按 WebP 存入游戏库。普通模式和大屏会收到更新通知。启用库同步时，图片可能同步到其他设备。命令不联网选图、不自动放大，也不修改导入的源文件。
+
 ## 退出码
 
 | 退出码 | Agent 如何处理 |

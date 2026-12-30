@@ -343,17 +343,33 @@ export class GameDBManager {
     image: Buffer | string
   ): Promise<void> {
     try {
-      image = await convertToWebP(image)
-      await baseDBManager.putAttachment(this.DB_NAME, gameId, `images/${type}.webp`, image)
-      if (type === 'background' || type === 'cover' || type === 'wideCover') {
-        void this.warmArtwork(gameId, type).catch((error) =>
-          log.debug('[GameDB] Artwork warmup skipped', error)
-        )
-      }
+      await this.storeGameWebP(gameId, type, await convertToWebP(image))
     } catch (error) {
       log.error('[GameDB] Error setting game image:', error)
       throw error
     }
+  }
+
+  static async storeGameWebP(
+    gameId: string,
+    type: GameMediaType,
+    image: Buffer,
+    expectedRevision?: string
+  ): Promise<boolean> {
+    const saved = await baseDBManager.putAttachment(
+      this.DB_NAME,
+      gameId,
+      `images/${type}.webp`,
+      image,
+      'image/webp',
+      expectedRevision
+    )
+    if (saved && (type === 'background' || type === 'cover' || type === 'wideCover')) {
+      void this.warmArtwork(gameId, type).catch((error) =>
+        log.debug('[GameDB] Artwork warmup skipped', error)
+      )
+    }
+    return saved
   }
 
   private static async warmArtwork(gameId: string, type: GameMediaType): Promise<void> {

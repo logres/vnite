@@ -5,6 +5,7 @@ import { searchLibrary } from '@appUtils'
 import { baseDBManager, ConfigDBManager, GameDBManager } from '~/core/database'
 import { GameScannerManager } from '../adder'
 import { localThemes } from '../adder/services/localTheme'
+import { runArtwork } from './artwork'
 import { runCli } from './commands'
 import { listenCli } from './transport'
 
@@ -30,6 +31,12 @@ export async function setupCli(): Promise<void> {
           return ids.map((id) => ({ game: games[id], local: local[id] }))
         },
         localThemes,
+        artwork: (request, games) =>
+          runArtwork(request, games, {
+            read: (id, kind) => GameDBManager.getGameImage(id, kind),
+            write: (id, kind, data, revision) =>
+              GameDBManager.storeGameWebP(id, kind, data, revision)
+          }),
         bind: (snapshot, file) =>
           baseDBManager.setIfUnchanged('game-local', snapshot, 'path.bgmAudio', file)
       })

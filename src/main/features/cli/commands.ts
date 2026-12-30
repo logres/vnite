@@ -9,6 +9,7 @@ import type { Reply } from './transport'
 
 type Entry = { game: gameDoc; local?: gameLocalDoc }
 interface Library {
+  artwork: (request: Request, games: gameDoc[]) => Promise<Reply>
   localThemes: (dir: string) => Promise<string[]>
   bind: (snapshot: gameLocalDoc, file: string) => Promise<boolean>
   games: (query?: string) => Promise<Entry[]>
@@ -29,6 +30,8 @@ function success(data: unknown): Reply {
 }
 
 const flags = {
+  kind: { type: 'string' },
+  issues: { type: 'boolean' },
   file: { type: 'string' },
   replace: { type: 'boolean' },
   query: { type: 'string' },
@@ -40,7 +43,7 @@ const flags = {
   json: { type: 'boolean' }
 } as const
 
-type Request = { command: string } & ReturnType<
+export type Request = { command: string } & ReturnType<
   typeof parseArgs<{ options: typeof flags }>
 >['values']
 
@@ -54,6 +57,9 @@ function parse(argv: string[]): Request | undefined {
   const command = positionals.join(' ')
   const allowed: Record<string, string[]> = {
     status: [],
+    'art audit': ['id', 'kind', 'issues'],
+    'art preview': ['id', 'kind'],
+    'art set': ['id', 'kind', 'file', 'replace', 'apply', 'dry-run'],
     'bgm fill': ['id', 'apply', 'dry-run'],
     'bgm set': ['id', 'file', 'replace', 'apply', 'dry-run'],
     games: ['id', 'query', 'missing-bgm'],
@@ -61,7 +67,8 @@ function parse(argv: string[]): Request | undefined {
   }
   if (!Object.hasOwn(allowed, command) || (values.apply && values['dry-run'])) return
   if (values.id && values.query) return
-  if (command === 'bgm set' && !(values.id && values.file)) return
+  if ((command === 'art preview' || command === 'art set') && !(values.id && values.kind)) return
+  if ((command === 'bgm set' || command === 'art set') && !(values.id && values.file)) return
   const seen = new Set<string>()
   for (const option of tokens) {
     if (option.kind !== 'option') continue
@@ -252,11 +259,22 @@ export async function runCli(argv: string[], library: Library): Promise<Reply> {
   if (!request) return fail('USAGE', 'Invalid command or options. See vnite-cli help.')
   try {
     const { command, scanner: id, apply } = request
-    if (command === 'games' || command === 'bgm set' || command === 'bgm fill') {
+    if (command === 'games' || command.startsWith('bgm ') || command.startsWith('art ')) {
       const rows = (await library.games(request.query)).filter(
         ({ game }) => !request.id || game._id === request.id
       )
       if (request.id && !rows.length) return fail('NOT_FOUND', 'Game not found.')
+      if (command.startsWith('art ')) {
+        if (request.file && !localPath(request.file))
+          return fail('INVALID_FILE', 'Expected an absolute local path.')
+        const installed: gameDoc[] = []
+        for (const { game, local } of rows) {
+          if (await exists(local?.path?.gamePath)) installed.push(game)
+        }
+        if (request.id && !installed.length)
+          return fail('NOT_INSTALLED', 'No local game available.')
+        return await library.artwork(request, installed)
+      }
       if (command === 'bgm fill') return await fillTracks(library, rows, request)
       if (command === 'bgm set')
         return await setTrack(library, rows[0], request.file!, apply, request.replace)

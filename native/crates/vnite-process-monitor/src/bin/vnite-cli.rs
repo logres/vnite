@@ -53,11 +53,15 @@ async fn main() {
             "games [--id ID | --query TEXT] [--missing-bgm]",
             "scan [--scanner ID] [--apply]",
             "bgm fill [--id ID] [--apply]",
-            "bgm set --id ID --file ABSOLUTE_PATH [--replace] [--apply]"
+            "bgm set --id ID --file ABSOLUTE_PATH [--replace] [--apply]",
+            "art audit [--id ID] [--kind KIND] [--issues]",
+            "art preview --id ID --kind KIND",
+            "art set --id ID --kind KIND --file ABSOLUTE_PATH [--replace] [--apply]"
           ],
           "defaults": "One UTF-8 JSON reply. Run Vnite first. Changes require --apply.",
           "scan": "Preview uses configured folders only. Applying may contact configured scrapers.",
           "bgm": "Local files only. Fill never replaces an assignment. Use set --replace for an existing binding.",
+          "art": "KIND: cover, background or logo. Preview returns a small base64 WebP. Set imports a local JPEG, PNG or WebP into the game library, which can sync. Review before using --replace.",
           "exitCodes": {"0":"ok","2":"usage","3":"unavailable","4":"busy or conflict","5":"operation failed or partial"}
         }
       })
