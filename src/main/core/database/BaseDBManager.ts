@@ -104,6 +104,24 @@ export class BaseDBManager {
     }
   }
 
+  // A concurrent edit or deletion must invalidate a pending CLI write. Do not
+  // let upsert retry against a different revision or recreate a missing game.
+  async setIfUnchanged(
+    dbName: string,
+    snapshot: { _id: string; _rev?: string },
+    path: string,
+    value: string
+  ): Promise<boolean> {
+    const { _id, _rev } = snapshot
+    if (!_rev) return false
+    const result = await this.getDatabase(dbName).upsert(_id, (doc: any) => {
+      if (doc._rev !== _rev) return false
+      setValueByPath(doc, path, value)
+      return doc
+    })
+    return result.updated
+  }
+
   async getValue<T>(dbName: string, docId: string, path: string, defaultValue: T): Promise<T> {
     const db = this.getDatabase(dbName)
 

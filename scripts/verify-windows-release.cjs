@@ -22,6 +22,7 @@ for (const feed of [yaml('dev-app-update.yml'), yaml(join(resources, 'app-update
   assert.equal(feed.repo, 'vnite')
 }
 const archive = join(resources, 'app.asar')
+assert.ok(statSync(join(dir, 'win-unpacked', 'vnite-cli.exe')).size > 0)
 assert.equal(JSON.parse(asar.extractFile(archive, 'package.json')).version, version)
 for (const file of [
   'monitor/vnite-process-monitor.exe',

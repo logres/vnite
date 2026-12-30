@@ -10,7 +10,7 @@ function compact(text: string): string {
   return normalize(text).replace(/[\s\p{P}]/gu, '')
 }
 
-// Game store edits replace the document. Keying by metadata lets a changed
+// Store edits replace the document. Keying by metadata lets a changed
 // title invalidate its own search text without retaining old documents.
 const index = new WeakMap<Metadata, string>()
 

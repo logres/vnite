@@ -2,7 +2,7 @@ appId: io.github.logres.vnite
 productName: Vnite
 extraMetadata:
   # Fork release number (YY.MM.sequence). package.json tracks upstream migrations.
-  version: 26.12.17
+  version: 26.12.18
 
 directories:
   buildResources: build
@@ -35,6 +35,7 @@ files:
       - browser.js
       - dist/**/*
       - '!dist/vnite-process-monitor.exe'
+      - '!dist/vnite-cli.exe'
 
 asarUnpack:
   - resources/**
@@ -49,6 +50,9 @@ protocols:
 
 win:
   executableName: Vnite
+  extraFiles:
+    - from: native/dist/vnite-cli.exe
+      to: vnite-cli.exe
   extraResources:
     - from: native/dist/vnite-process-monitor.exe
       to: monitor/vnite-process-monitor.exe

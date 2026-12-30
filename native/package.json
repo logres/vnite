@@ -22,8 +22,8 @@
   },
   "scripts": {
     "artifacts": "napi artifacts",
-    "build": "napi build --package vnite_native --platform --release -o dist && cargo build --package vnite-process-monitor --bin vnite-process-monitor --release && node -e \"require('fs').copyFileSync('target/release/vnite-process-monitor.exe', 'dist/vnite-process-monitor.exe')\"",
-    "build:debug": "napi build --package vnite_native --platform -o dist && cargo build --package vnite-process-monitor --bin vnite-process-monitor && node -e \"require('fs').copyFileSync('target/debug/vnite-process-monitor.exe', 'dist/vnite-process-monitor.exe')\"",
+    "build": "napi build --package vnite_native --platform --release -o dist && cargo build --package vnite-process-monitor --bins --release && node -e \"for(const file of ['vnite-process-monitor.exe','vnite-cli.exe'])require('fs').copyFileSync('target/release/'+file,'dist/'+file)\"",
+    "build:debug": "napi build --package vnite_native --platform -o dist && cargo build --package vnite-process-monitor --bins && node -e \"for(const file of ['vnite-process-monitor.exe','vnite-cli.exe'])require('fs').copyFileSync('target/debug/'+file,'dist/'+file)\"",
     "format:rs": "cargo fmt --all",
     "version": "napi version",
     "test": "tsx test.ts",

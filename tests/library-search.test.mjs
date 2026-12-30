@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { searchLibrary } from '../src/renderer/src/stores/game/librarySearch.ts'
+import { searchLibrary } from '../src/utils/librarySearch.ts'
 
 const games = {
   first: {

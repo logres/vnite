@@ -1,7 +1,6 @@
 import { OverallScanProgress, ScannerProgress } from '@appTypes/utils'
 import log from 'electron-log/main'
 import { EventEmitter } from 'events'
-import * as fse from 'fs-extra'
 import * as path from 'path'
 import { ConfigDBManager, GameDBManager } from '~/core/database'
 import { eventBus } from '~/core/events'
@@ -241,6 +240,42 @@ export class GameScanner extends EventEmitter {
     }
   }
 
+  private async folders(
+    scanner: ScannerConfig,
+    ignoreList: string[]
+  ): Promise<{ name: string; dirPath: string }[]> {
+    const legacy = scanner.depth ?? scanner.deepth ?? 1
+    const level = scanner.hierarchyLevel ?? legacy - 1
+    const folders =
+      scanner.scanMode === 'hierarchy'
+        ? await getGameEntityFoldersByHierarchyLevel(scanner.path, level)
+        : await getGameFolders(scanner.path)
+    return this.applyIgnoreList(folders, ignoreList)
+  }
+
+  // Do not enter the progress state machine, contact providers or start imports.
+  public async previewScan(
+    config: Pick<GlobalScannerConfig, 'list' | 'ignoreList'>,
+    onlyId?: string
+  ): Promise<{ known: number; pending: { scannerId: string; path: string }[] }> {
+    const findGame = gamePathLookup(Object.values(await GameDBManager.getAllGamesLocal()))
+    const seen = new Set<string>()
+    const known = new Set<string>()
+    const pending: { scannerId: string; path: string }[] = []
+    for (const [scannerId, scanner] of Object.entries(config.list)) {
+      if (onlyId !== undefined && scannerId !== onlyId) continue
+      for (const { dirPath } of await this.folders(scanner, config.ignoreList)) {
+        const key = pathKey(dirPath)
+        if (seen.has(key)) continue
+        seen.add(key)
+        const id = findGame(dirPath)
+        if (id) known.add(id)
+        else pending.push({ scannerId, path: dirPath })
+      }
+    }
+    return { known: known.size, pending }
+  }
+
   /**
    * Scan a single directory
    */
@@ -260,41 +295,8 @@ export class GameScanner extends EventEmitter {
     scannerProgress.status = 'scanning'
     ipcManager.send('scanner:scan-progress', { ...this.scanProgress })
     try {
-      // Check if path exists
-      if (!(await fse.pathExists(scannerPath))) {
-        throw new Error(`Scan directory does not exist: ${scannerPath}`)
-      }
-
+      const foldersToScan = await this.folders(scanner, ignoreList)
       if (signal.aborted) return
-
-      // Get all folders
-      let foldersToScan: { name: string; dirPath: string }[] = []
-
-      // Get folders based on scan mode
-      const scanMode = scanner.scanMode === 'hierarchy' ? 'hierarchy' : 'auto'
-      if (scanMode === 'hierarchy') {
-        const legacyDepth =
-          typeof scanner.depth === 'number'
-            ? scanner.depth
-            : typeof scanner.deepth === 'number'
-              ? scanner.deepth
-              : undefined
-        const level =
-          typeof scanner.hierarchyLevel === 'number'
-            ? scanner.hierarchyLevel
-            : typeof legacyDepth === 'number'
-              ? legacyDepth - 1
-              : 0
-
-        foldersToScan = await getGameEntityFoldersByHierarchyLevel(scannerPath, level)
-      } else {
-        foldersToScan = await getGameFolders(scannerPath)
-      }
-
-      if (signal.aborted) return
-
-      // Apply ignore list
-      foldersToScan = this.applyIgnoreList(foldersToScan, ignoreList)
 
       // Update progress info
       scannerProgress.foldersToProcess = foldersToScan.map((f) => f.dirPath)

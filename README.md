@@ -19,6 +19,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
+This fork includes a [Windows CLI for agents and scripts](docs/agent-cli.md). Run `vnite-cli.exe help` to list the available commands.
+
 Vnite is a versatile game management software designed to provide a unified interface for recording, managing, and synchronizing your gaming journey.
 
 ## ✨ Features

@@ -71,10 +71,21 @@ function fixture(names, existing = {}) {
       }
     }
   }
-  load((id) => modules[id], {}, { now: () => now })
+  const exports = {}
+  load((id) => modules[id], exports, { now: () => now })
   // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- Forward the IPC reply.
   const invoke = (key, ...args) => calls.get('scanner:' + key)(null, ...args)
-  return { invoke, sent, events, added, config, scraper, database, modules }
+  return {
+    invoke,
+    sent,
+    events,
+    added,
+    config,
+    scraper,
+    database,
+    modules,
+    scanner: exports.GameScannerManager
+  }
 }
 
 test('rechecking 25 local titles counts no additions and excludes time between scans', async () => {
@@ -308,4 +319,66 @@ test('a repair finishing after another scan starts does not remove a different f
   assert.equal(next.scannedGames, 0)
   assert.equal(next.gamesAdded, 0)
   assert.equal(next.scannerProgresses.extra.failedFolders.length, 1)
+})
+
+test('CLI scan is a read-only discovery pass using the configured folders and exclusions', async () => {
+  const { scanner, added, config, scraper, events, sent } = fixture(['old', 'new', 'skip'], {
+    '/games/old': 'known'
+  })
+  config.ignoreList.push('skip')
+  scraper.searchGames = () => assert.fail('preview must never use a provider')
+  const { runCli } = await import('../src/main/features/cli/commands.ts')
+  const api = { scanner, settings: async () => config }
+  const report = await runCli(['scan'], api)
+  assert.equal(report.ok, true)
+  assert.equal(report.data.applied, false)
+  assert.equal(report.data.known, 1)
+  assert.deepEqual(report.data.pending, [{ scannerId: 'home', path: '/games/new' }])
+  assert.equal(scanner.getScanProgress().status, 'idle')
+  assert.deepEqual([added, events, sent], [[], [], []])
+  assert.equal((await runCli(['scan', '--scanner', 'absent'], api)).error.code, 'NOT_FOUND')
+  config.list = {}
+  for (const args of [['scan'], ['scan', '--apply']]) {
+    assert.equal((await runCli(args, api)).error?.code, 'NOT_CONFIGURED')
+  }
+})
+
+test('CLI applies a selected scanner, reports failures and never acknowledges a concurrent scan', async () => {
+  const { runCli } = await import('../src/main/features/cli/commands.ts')
+  const { config, scanner, added, scraper } = fixture(['old', 'new', 'unknown'], {
+    '/games/old': 'known'
+  })
+  const api = { scanner, settings: async () => config, version: 'test' }
+  const status = await runCli(['status'], api)
+  assert.equal(status.data.scan.status, 'idle')
+  assert.equal(status.data.scanners[0].id, 'home')
+  for (const args of [
+    ['scan', '--apply', '--dry-run'],
+    ['scan', '--scanner', 'a', '--scanner', 'b', '--apply'],
+    ['scan', '--file', 'C:\\outside', '--apply'],
+    ['scan', '--apply', '--force']
+  ]) {
+    assert.equal((await runCli(args, api)).error.code, 'USAGE')
+  }
+  assert.deepEqual(added, [])
+  const search = scraper.searchGames
+  const started = Promise.withResolvers()
+  const blocked = Promise.withResolvers()
+  scraper.searchGames = async (...args) => {
+    started.resolve()
+    await blocked.promise
+    return search(...args)
+  }
+  const request = runCli(['scan', '--scanner', 'home', '--apply'], api)
+  await started.promise
+  assert.equal((await runCli(['scan', '--apply'], api)).error.code, 'BUSY')
+  assert.equal((await runCli(['status'], api)).data.scan.status, 'scanning')
+  blocked.resolve()
+  const result = await request
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'PARTIAL')
+  assert.equal(result.data.scannedGames, 2)
+  assert.equal(result.data.gamesAdded, 1)
+  assert.equal(result.data.failedFolders[0].path, '/games/unknown')
+  assert.deepEqual(added, ['/games/new'])
 })

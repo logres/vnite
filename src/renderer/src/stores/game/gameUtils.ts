@@ -5,7 +5,7 @@ import {
   type GameSortField,
   type MaxPlayTimeDay
 } from '@appTypes/models'
-import { jaroWinkler } from '@appUtils'
+import { jaroWinkler, searchLibrary } from '@appUtils'
 import type { Paths } from 'type-fest'
 import {
   capDailyPlayTime,
@@ -22,7 +22,6 @@ import {
   getNextBusinessDayStartFromKey,
   splitTimeRangeByBusinessDay
 } from './dayBoundaryUtils'
-import { searchLibrary } from './librarySearch'
 import { getGameLocalStore } from './gameLocalStoreFactory'
 import { useGameRegistry } from './gameRegistry'
 import { getGameStore, type SingleGameState } from './gameStoreFactory'

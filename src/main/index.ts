@@ -18,6 +18,7 @@ import { ipcManager, setupIPC } from './core/ipc'
 import { nativeCleanup, setupNativeModule } from './core/native'
 import { AuthManager, handleAuthCallback } from './features/account'
 import { GameScannerManager } from './features/adder'
+import { setupCli } from './features/cli'
 import { setupProcessMonitor, stopProcessMonitor } from './features/monitor'
 import { setupScraper } from './features/scraper'
 import {
@@ -330,6 +331,7 @@ app.whenReady().then(async () => {
     }
 
     log.info('[App] Games DB loaded, starting scanner...')
+    void setupCli()
     GameScannerManager.startScan().catch((err) => {
       log.error('[Scanner] Startup scan failed:', err)
     })
