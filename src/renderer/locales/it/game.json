@@ -1,5 +1,8 @@
 {
   "bigPicture": {
+    "gallery": "Presentazione",
+    "pauseGallery": "Pausa presentazione",
+    "resumeGallery": "Riprendi presentazione",
     "resume": "Riprendi",
     "noWindow": "Non è ancora possibile tornare alla finestra del gioco",
     "running": "In esecuzione"

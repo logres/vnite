@@ -37,6 +37,9 @@ import type { BigPictureAction } from './input'
 import { acceptsAction, type PicturePhase } from './transition'
 import { useController } from './useController'
 import { Backdrop, GameArtwork, WarmArtwork } from './GameArtwork'
+import { GameWordmark } from './GameWordmark'
+import { useArtworkFrames } from './useArtworkFrames'
+import { useGallery } from './useGallery'
 import { ThemePreview } from './ThemePreview'
 import { navigationCue } from './navigationSound'
 import { useNavigationSounds } from './useNavigationSounds'
@@ -97,23 +100,51 @@ export function BigPictureButton(): React.JSX.Element {
   )
 }
 
-function Clock(): React.JSX.Element {
+function Clock({
+  gallery,
+  paused,
+  onPause
+}: {
+  gallery?: boolean
+  paused?: boolean
+  onPause?: () => void
+}): React.JSX.Element {
   const [date, setDate] = useState(() => new Date())
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation('game')
   useEffect(() => {
     const timer = setInterval(() => setDate(new Date()), 10000)
     return () => clearInterval(timer)
   }, [])
+  const time = (
+    <time className="bp-clock">
+      {date.toLocaleTimeString(i18n.language, {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      })}
+    </time>
+  )
+  if (!gallery) return time
+  const label = t(paused ? 'bigPicture.resumeGallery' : 'bigPicture.pauseGallery')
+  const day = date.toLocaleDateString(i18n.language, { month: 'short', day: 'numeric' })
+  const weekday = date.toLocaleDateString(i18n.language, { weekday: 'short' })
   return (
-    <div className="bp-clock">
-      <time>
-        {date.toLocaleTimeString(i18n.language, {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false
-        })}
+    <button
+      type="button"
+      className="bp-gallery-clock"
+      aria-pressed={paused}
+      aria-label={onPause ? label : undefined}
+      title={onPause ? label + ' (X)' : undefined}
+      aria-keyshortcuts={onPause ? 'X' : undefined}
+      disabled={!onPause}
+      onClick={onPause}
+    >
+      {onPause && <span className={paused ? 'icon-[mdi--play]' : 'icon-[mdi--pause]'} />}
+      {time}
+      <time className="bp-date">
+        {day}&ensp;{weekday}
       </time>
-    </div>
+    </button>
   )
 }
 
@@ -211,13 +242,23 @@ function BigPicture({
   const visible = library
     ? shelf.ids.slice(page * pageSize, (page + 1) * pageSize)
     : shelfCovers(shelf.ids, index, shelfAnchor)
-  const previewId = !clean && hover && visible.includes(hover) ? hover : id
+  // Preserve the last slide during the F11 exit animation. Only a visible,
+  // fully open window should be able to advance to another picture.
+  const gallery = useGallery(
+    !idle && !library && !clean && !pending && !anyRunning && !handingOff,
+    phase === 'open' && windowVisible,
+    shelf.ids,
+    meta
+  )
+  const slide = gallery.slide
+  const sceneId = slide?.id ?? id
+  const previewId = slide?.id ?? (!clean && hover && visible.includes(hover) ? hover : id)
   const audioAvailable = windowVisible && !anyRunning
   const sounds = useNavigationSounds(
     audioAvailable,
     phase,
     muted,
-    previewId !== id && !pending ? previewId : ''
+    !slide && previewId !== id && !pending ? previewId : ''
   )
   const cursor = useRef(focus)
   useLayoutEffect(() => {
@@ -382,6 +423,11 @@ function BigPicture({
     }
   }
 
+  function leaveGallery(pick: boolean): void {
+    gallery.close()
+    if (pick && slide && slide.id !== id) choose(slide.id)
+  }
+
   function toggleControls(): void {
     setHover('')
     sounds.play(clean ? 'section' : 'back')
@@ -393,9 +439,10 @@ function BigPicture({
       entryPending.current = false
       setHover('')
     },
-    launch: library || handingOff ? undefined : openCover,
+    launch: library || handingOff || slide ? undefined : openCover,
     background: () => {
-      if (handingOff) setLaunchId('')
+      if (slide) leaveGallery(true)
+      else if (handingOff) setLaunchId('')
       else if (clean) toggleControls()
       else handle('back')
     },
@@ -404,6 +451,11 @@ function BigPicture({
     },
     swipe: (direction) => {
       if (!id || handingOff) return
+      if (slide) {
+        if (direction === 'left' || direction === 'right')
+          gallery.step(direction === 'left' ? -1 : 1)
+        return
+      }
       if (direction === 'next' || direction === 'previous') {
         changeGroup(direction)
       } else if (library && pages > 1) {
@@ -424,7 +476,19 @@ function BigPicture({
     panel.current?.focus({ preventScroll: true })
     if (action === 'music') toggleMusic()
     else if (action === 'effects') sounds.cycle()
-    else if (action === 'artwork') {
+    else if (action === 'gallery') {
+      setHover('')
+      if (slide) leaveGallery(false)
+      else gallery.start(id)
+      return true
+    } else if (slide) {
+      if (action === 'back' || action === 'escape') leaveGallery(false)
+      else if (action === 'confirm') leaveGallery(true)
+      else if (action === 'artwork') gallery.togglePause()
+      else if (action === 'left' || action === 'previous') gallery.step(-1)
+      else if (action === 'right' || action === 'next') gallery.step(1)
+      return action === 'confirm' || action === 'back'
+    } else if (action === 'artwork') {
       if (id && !library) {
         localStorage.setItem('bigPicture.fullBleedView', poster ? 'background' : 'poster')
         setPoster(!poster)
@@ -529,12 +593,20 @@ function BigPicture({
       </button>
     )
   }
-  const showPoster = poster && !library
+  const showPoster = poster && !library && !slide
+  const frameFor = useArtworkFrames()
+  const scenery = !!sceneId && !library && !showPoster && !hideArt(sceneId)
+  const embedded = scenery && !!frameFor(sceneId)?.hideLogo
   const warmIds = new Set(
-    (library ? [-1, 1, -columns, columns] : [-1, 1, 2])
-      .map((delta) => shelf.ids[(index + delta + shelf.ids.length) % shelf.ids.length])
-      .filter((key) => key && key !== id && !hideArt(key))
+    slide
+      ? gallery.neighbor
+        ? [gallery.neighbor]
+        : []
+      : (library ? [-1, 1, -columns, columns] : [-1, 1, 2])
+          .map((delta) => shelf.ids[(index + delta + shelf.ids.length) % shelf.ids.length])
+          .filter((key) => key && key !== id && !hideArt(key))
   )
+  const galleryLabel = t('bigPicture.gallery')
   const effectsLabel = t(`bigPicture.effects.${sounds.level}`)
   return (
     <div
@@ -546,6 +618,8 @@ function BigPicture({
       aria-label={idle ? undefined : t('bigPicture.open')}
       className={idle ? 'bp-preload' : 'bp'}
       data-phase={phase}
+      data-gallery={!!slide}
+      data-automatic={slide?.automatic}
       tabIndex={-1}
       data-empty={!id}
       data-library={library}
@@ -555,7 +629,8 @@ function BigPicture({
       data-touch={touch}
       onClick={(e) => {
         if (phase !== 'open' || pending) return
-        if (handingOff) setLaunchId('')
+        if (slide && e.target === e.currentTarget) leaveGallery(true)
+        else if (handingOff) setLaunchId('')
         else if (clean) toggleControls()
         else if (e.target === e.currentTarget) handle('back')
       }}
@@ -571,17 +646,41 @@ function BigPicture({
       }}
     >
       <div className="bp-scene" aria-hidden="true">
-        {id && !hideArt(id) && (
-          <Backdrop id={id} poster={showPoster} grid={library} active={phase === 'open'} />
+        {sceneId && !hideArt(sceneId) && (
+          <Backdrop
+            id={sceneId}
+            poster={showPoster}
+            grid={library}
+            frameFor={frameFor}
+            allowPrevious={(key) =>
+              slide
+                ? gallery.order.includes(key)
+                : ids.includes(key) && !!meta[key] && !hideArt(key)
+            }
+            active={phase === 'open' && windowVisible}
+            slow={slide?.automatic}
+          />
         )}
         <div className="bp-shade" />
         <div className="bp-veil" />
       </div>
       {phase === 'open' &&
+        windowVisible &&
         !handingOff &&
         [...warmIds].map((key) => <WarmArtwork key={key} id={key} poster={showPoster} />)}
       <div className="bp-chrome" inert={clean || handingOff || phase !== 'open'}>
         <header className="bp-top">
+          {!library && (
+            <button
+              type="button"
+              className="bp-exit"
+              aria-label={t('bigPicture.close')}
+              title={t('bigPicture.close') + ' (F11)'}
+              onClick={close}
+            >
+              <span className="icon-[mdi--fullscreen-exit]" />
+            </button>
+          )}
           {!idle && !library && (
             <button
               type="button"
@@ -610,19 +709,23 @@ function BigPicture({
               suspended={!audioAvailable || phase === 'covering' || pending}
               leaving={phase === 'hiding' || phase === 'revealing'}
               grid={library}
+              gallery={slide && (slide.automatic ? 'automatic' : 'manual')}
             />
+          )}
+          {gallery.order.length > 0 && !slide && (
+            <button
+              type="button"
+              className="bp-gallery"
+              aria-label={galleryLabel}
+              aria-keyshortcuts="P"
+              title={galleryLabel + ' (P / View)'}
+              onClick={() => handle('gallery')}
+            >
+              <span className="icon-[mdi--play-box-multiple-outline]" />
+            </button>
           )}
           {!library && (
             <>
-              <button
-                type="button"
-                className="bp-exit"
-                aria-label={t('bigPicture.close')}
-                title={t('bigPicture.close') + ' (F11)'}
-                onClick={close}
-              >
-                <span className="icon-[mdi--fullscreen-exit]" />
-              </button>
               {id && (
                 <button
                   type="button"
@@ -638,10 +741,17 @@ function BigPicture({
                   <span className="icon-[mdi--view-grid-outline]" />
                 </button>
               )}
-              {!idle && <Clock />}
+              {!idle && !slide && <Clock />}
             </>
           )}
         </header>
+        {slide && (
+          <Clock
+            gallery
+            paused={slide.paused}
+            onPause={gallery.neighbor ? () => handle('artwork') : undefined}
+          />
+        )}
         {library && (
           <button
             type="button"
@@ -653,9 +763,10 @@ function BigPicture({
           </button>
         )}
         {id ? (
-          <section className="bp-info">
-            <h1 aria-live="polite">{title(id)}</h1>
-            {!library && (
+          <section className="bp-info" data-embedded={embedded}>
+            {scenery && !embedded && <GameWordmark id={sceneId} />}
+            <h1 aria-live={slide ? 'off' : 'polite'}>{title(sceneId)}</h1>
+            {!library && !slide && (
               <button type="button" className="bp-launch" onClick={launch} disabled={pending}>
                 <span className="bp-play">
                   <span className={pending ? 'icon-[mdi--progress-clock]' : 'icon-[mdi--play]'} />

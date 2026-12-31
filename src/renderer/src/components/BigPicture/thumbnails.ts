@@ -30,17 +30,27 @@ function refreshCacheTimer(): void {
 
 async function makeThumbnail(url: string, signal: AbortSignal): Promise<ImageBitmap | Result> {
   const image = new Image()
-  const abort = (): void => image.removeAttribute('src')
-  signal.addEventListener('abort', abort, { once: true })
-  image.decoding = 'async'
-  image.src = url
-  try {
-    try {
-      await image.decode()
-    } catch {
-      return signal.aborted ? 'cancelled' : 'missing'
+  // createImageBitmap performs the decode. Waiting for image.decode() first
+  // puts small covers behind unrelated UHD backgrounds in Chromium's queue.
+  // An abandoned grid must also release its slots without waiting for a load.
+  const loaded = await new Promise<boolean>((resolve) => {
+    const finish = (ok: boolean): void => {
+      signal.removeEventListener('abort', cancel)
+      resolve(ok)
     }
-    if (signal.aborted) return 'cancelled'
+    const cancel = (): void => {
+      image.removeAttribute('src')
+      finish(false)
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    image.addEventListener('load', () => finish(true), { once: true })
+    image.addEventListener('error', () => finish(false), { once: true })
+    image.decoding = 'async'
+    image.src = url
+  })
+  if (signal.aborted) return 'cancelled'
+  if (!loaded) return 'missing'
+  try {
     const { naturalWidth: width, naturalHeight: height } = image
     const aspect = thumbnailWidth / thumbnailHeight
     const cropWidth = Math.min(width, Math.round(height * aspect))
@@ -60,7 +70,6 @@ async function makeThumbnail(url: string, signal: AbortSignal): Promise<ImageBit
       return 'unsupported'
     }
   } finally {
-    signal.removeEventListener('abort', abort)
     image.removeAttribute('src')
   }
 }
@@ -74,7 +83,8 @@ async function paint(url: string, canvas: HTMLCanvasElement, signal: AbortSignal
     cache.delete(url)
     cache.set(url, bitmap)
   } else {
-    const result = await makeThumbnail(url, signal)
+    const tile = await makeThumbnail(url + '&bp=tile', signal)
+    const result = tile === 'missing' && !signal.aborted ? await makeThumbnail(url, signal) : tile
     if (typeof result === 'string') return result
     if (signal.aborted) {
       result.close()

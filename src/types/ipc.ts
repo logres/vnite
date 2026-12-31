@@ -6,6 +6,7 @@ import {
   EventType
 } from '@appTypes/event'
 import { ReportExportRequest, ReportExportResponse } from '@appTypes/report'
+import type { ArtworkFrames } from './artworkFrame'
 import { BatchUpdateGameMetadataProgress, OverallScanProgress } from '@appTypes/utils'
 import { ProgressInfo, UpdateCheckResult } from 'electron-updater'
 import type { GameMediaType, KirikiriTouchInfo, LauncherPresetApplyResult } from './models'
@@ -79,6 +80,7 @@ type MainIpcEvents =
       'monitor:active-games': () => string[] | null
       'monitor:resume-game': (gameId: string) => boolean
       'window:big-picture': (enabled: boolean) => void
+      'window:artwork-frames': () => ArtworkFrames
       'window:is-visible': () => boolean
 
       'system:select-path-dialog': (
@@ -417,6 +419,7 @@ type RendererIpcEvents = {
   'window:maximized': []
   'window:unmaximized': []
   'window:big-picture-exited': []
+  'window:artwork-frames-changed': [frames: ArtworkFrames]
   'window:stream-big-picture': [active: boolean]
   'window:visibility-changed': [visible: boolean]
 

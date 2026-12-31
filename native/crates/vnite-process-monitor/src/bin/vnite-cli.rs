@@ -56,9 +56,11 @@ async fn main() {
             "bgm set --id ID --file ABSOLUTE_PATH [--replace] [--apply]",
             "art audit [--id ID] [--kind KIND] [--issues]",
             "art preview --id ID --kind KIND",
+            "art frame --id ID [--x 0..100|auto] [--y 0..100|auto] [--inset T,R,B,L|auto] [--logo auto|hide] [--reset] [--sheet | --apply]",
             "art set --id ID --kind KIND --file ABSOLUTE_PATH [--replace] [--apply]"
           ],
           "defaults": "One UTF-8 JSON reply. Run Vnite first. Changes require --apply.",
+          "frame": "Local Big Picture focus in percent from left/top of the original. --inset excludes top,right,bottom,left percentages from view. No options reads the layout. --reset clears the layout. --sheet previews proposed crops as one WebP (desktop, TV, tablet, phone). A new image ignores old settings.",
           "scan": "Preview uses configured folders only. Applying may contact configured scrapers.",
           "bgm": "Local files only. Fill never replaces an assignment. Use set --replace for an existing binding.",
           "art": "KIND: cover, background or logo. Preview returns a small base64 WebP. Set imports a local JPEG, PNG or WebP into the game library, which can sync. Review before using --replace.",

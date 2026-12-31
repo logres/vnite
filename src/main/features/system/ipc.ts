@@ -3,6 +3,7 @@ import { app, OpenDialogOptions } from 'electron'
 import { ipcManager } from '~/core/ipc'
 import { mainWindow } from '~/index'
 import { setBigPictureWindow } from './services/bigPictureWindow'
+import { framesFile, readFrames } from './services/artworkFrames'
 import {
   checkAdminPermissions,
   checkIfDirectoryNeedsAdminRights,
@@ -37,6 +38,7 @@ import {
 
 export function setupSystemIPC(): void {
   ipcManager.handle('window:is-visible', () => mainWindow.isVisible() && !mainWindow.isMinimized())
+  ipcManager.handle('window:artwork-frames', () => readFrames(framesFile(app.getPath('userData'))))
 
   ipcManager.handle('window:big-picture', (_, enabled: boolean) => {
     setBigPictureWindow(mainWindow, enabled)

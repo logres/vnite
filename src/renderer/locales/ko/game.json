@@ -1,5 +1,8 @@
 {
   "bigPicture": {
+    "gallery": "슬라이드 쇼",
+    "pauseGallery": "슬라이드 쇼 일시 정지",
+    "resumeGallery": "슬라이드 쇼 재개",
     "resume": "게임 계속하기",
     "noWindow": "아직 게임 창으로 돌아갈 수 없어요",
     "running": "실행 중"

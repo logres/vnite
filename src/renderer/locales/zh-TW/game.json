@@ -1,5 +1,8 @@
 {
   "bigPicture": {
+    "gallery": "投影片放映",
+    "pauseGallery": "暫停放映",
+    "resumeGallery": "繼續放映",
     "resume": "繼續遊戲",
     "noWindow": "暫時無法切回遊戲視窗",
     "effects": {

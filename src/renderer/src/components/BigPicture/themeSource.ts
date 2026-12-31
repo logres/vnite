@@ -1,7 +1,8 @@
 // Never interpret a URL from synced metadata as a local file or network share.
-export function themeSource(value?: string): string | undefined {
+export function themeSource(value?: string, options?: { localOnly: boolean }): string | undefined {
   if (!value) return
   if (/^https:\/\//i.test(value)) {
+    if (options?.localOnly) return
     try {
       const url = new URL(value)
       if (!url.username && !url.password && url.protocol === 'https:') return url.href

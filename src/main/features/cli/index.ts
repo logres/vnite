@@ -3,9 +3,13 @@ import log from 'electron-log/main'
 import { DEFAULT_CONFIG_LOCAL_VALUES } from '@appTypes/models'
 import { searchLibrary } from '@appUtils'
 import { baseDBManager, ConfigDBManager, GameDBManager } from '~/core/database'
+import { ipcManager } from '~/core/ipc'
+import { mainWindow } from '~/index'
 import { GameScannerManager } from '../adder'
 import { localThemes } from '../adder/services/localTheme'
 import { runArtwork } from './artwork'
+import { previewFrames } from './frameSheet'
+import { frameArtwork, framesFile } from '../system/services/artworkFrames'
 import { runCli } from './commands'
 import { listenCli } from './transport'
 
@@ -31,12 +35,26 @@ export async function setupCli(): Promise<void> {
           return ids.map((id) => ({ game: games[id], local: local[id] }))
         },
         localThemes,
-        artwork: (request, games) =>
-          runArtwork(request, games, {
+        artwork: (request, games) => {
+          if (request.command === 'art frame') {
+            return frameArtwork(
+              framesFile(app.getPath('userData')),
+              games[0],
+              request,
+              (frames) => {
+                if (mainWindow && !mainWindow.isDestroyed())
+                  ipcManager.sendTo(mainWindow.webContents, 'window:artwork-frames-changed', frames)
+              },
+              async (next) =>
+                previewFrames(await GameDBManager.getGameImage(games[0]._id, 'background'), next)
+            )
+          }
+          return runArtwork(request, games, {
             read: (id, kind) => GameDBManager.getGameImage(id, kind),
             write: (id, kind, data, revision) =>
               GameDBManager.storeGameWebP(id, kind, data, revision)
-          }),
+          })
+        },
         bind: (snapshot, file) =>
           baseDBManager.setIfUnchanged('game-local', snapshot, 'path.bgmAudio', file)
       })

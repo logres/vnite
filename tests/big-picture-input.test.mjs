@@ -38,6 +38,7 @@ test('face buttons, shoulders and stick clicks trigger on rising edges', () => {
     [5, 'next'],
     [6, 'previousGroup'],
     [7, 'nextGroup'],
+    [8, 'gallery'],
     [10, 'effects'],
     [11, 'music']
   ]) {

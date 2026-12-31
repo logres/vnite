@@ -30,6 +30,12 @@ function success(data: unknown): Reply {
 }
 
 const flags = {
+  inset: { type: 'string' },
+  x: { type: 'string' },
+  y: { type: 'string' },
+  logo: { type: 'string' },
+  reset: { type: 'boolean' },
+  sheet: { type: 'boolean' },
   kind: { type: 'string' },
   issues: { type: 'boolean' },
   file: { type: 'string' },
@@ -58,6 +64,7 @@ function parse(argv: string[]): Request | undefined {
   const allowed: Record<string, string[]> = {
     status: [],
     'art audit': ['id', 'kind', 'issues'],
+    'art frame': ['id', 'x', 'y', 'inset', 'logo', 'reset', 'sheet', 'apply', 'dry-run'],
     'art preview': ['id', 'kind'],
     'art set': ['id', 'kind', 'file', 'replace', 'apply', 'dry-run'],
     'bgm fill': ['id', 'apply', 'dry-run'],
@@ -67,6 +74,19 @@ function parse(argv: string[]): Request | undefined {
   }
   if (!Object.hasOwn(allowed, command) || (values.apply && values['dry-run'])) return
   if (values.id && values.query) return
+  if (command === 'art frame') {
+    if (values.sheet && values.apply) return
+    const edits = [values.x, values.y, values.inset, values.logo].some(
+      (value) => value !== undefined
+    )
+    if (!values.id || (values.reset && edits) || (values.apply && !edits && !values.reset)) return
+    if (values.inset !== undefined && !/^(auto|[1-9]?\d(?:,[1-9]?\d){3})$/.test(values.inset))
+      return
+    if (values.logo !== undefined && !['auto', 'hide'].includes(values.logo)) return
+    for (const coordinate of [values.x, values.y]) {
+      if (coordinate !== undefined && !/^(auto|100|[1-9]?\d)$/.test(coordinate)) return
+    }
+  }
   if ((command === 'art preview' || command === 'art set') && !(values.id && values.kind)) return
   if ((command === 'bgm set' || command === 'art set') && !(values.id && values.file)) return
   const seen = new Set<string>()

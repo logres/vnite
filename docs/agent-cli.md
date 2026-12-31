@@ -81,6 +81,28 @@ $file = 'D:\Art\游戏名\key visual.webp'
 
 图片按 WebP 存入游戏库。普通模式和大屏会收到更新通知。启用库同步时，图片可能同步到其他设备。命令不联网选图、不自动放大，也不修改导入的源文件。
 
+### 调整大屏构图
+
+先用 `art preview` 看完整背景。人物偏到边缘时，用 `art frame` 指定原图中的焦点。原画已有游戏标题时，`--logo hide` 能隐藏额外叠加的 Logo。两项都只影响本机大屏。
+
+```powershell
+$id = '替换为 games 返回的游戏 ID'
+& $v art frame --id $id
+$trial = & $v art frame --id $id --x 61 --y 35 --sheet | ConvertFrom-Json
+if (-not $trial.ok) { throw $trial.error.message }
+$trial.data.sheet.panels | Format-Table
+$image = 'data:' + $trial.data.sheet.mime + ';base64,' + $trial.data.sheet.base64
+# 将 $image 交给图像查看工具，核对四幅画面后再执行
+& $v art frame --id $id --x 61 --y 35 --apply
+& $v art frame --id $id
+```
+
+- `--x` 从左往右，`--y` 从上往下，均为 0 至 100 的整数。举例来说，`--x 61` 选中了距原图左侧 61% 的位置。大屏只在需要裁切的方向上移动取景框。另一方向仍显示完整画面。
+- 背景边缘印有发售日期或第二行标题时，`--inset '0,0,24,0'` 可以把底部 24% 排除在大屏取景范围外。按上、右、下、左给出四个整数百分比，每对相对边之和须小于 100。大屏在剩余区域按屏幕比例取景，焦点仍相对于原图。用 `--inset auto` 恢复完整范围。原图和封面保持原样。
+- `--sheet` 将拟采用的背景裁切合成一张小尺寸 WebP，依次为 2560 × 1600、3840 × 2160、2360 × 1640 和 2622 × 1206。只含背景，方便检查人物和原图自带的文字。每行对应的屏幕、纵向位置和高度见 `data.sheet.panels`。自动取景时，缩略图采样和屏幕渲染可能有细微差别。这个选项禁止和 `--apply` 一起使用。
+- `current` 和 `next` 分别是当前与计划中的设置。省略选项保留原值，单独恢复可用 `--x auto`、`--y auto`、`--inset auto` 或 `--logo auto`。用 `--reset` 预览整项重置，确认后加 `--apply`。重置不能同时指定坐标、边界或 Logo。
+- 每项设置只匹配同一游戏、同一张背景。换图后自动忽略旧设置。写入会即时刷新大屏，原图、游戏数据库和云同步内容保持不变。若遇到 `INVALID_LAYOUT`，先检查 Vnite 用户数据目录中的 `big-picture.json`。命令不会覆盖无法解析的文件。
+
 ## 退出码
 
 | 退出码 | Agent 如何处理 |

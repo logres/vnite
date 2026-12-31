@@ -1,5 +1,8 @@
 {
   "bigPicture": {
+    "gallery": "放映",
+    "pauseGallery": "暂停放映",
+    "resumeGallery": "继续放映",
     "resume": "继续游戏",
     "noWindow": "暂时无法切回游戏窗口",
     "effects": {

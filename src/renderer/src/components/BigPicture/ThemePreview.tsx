@@ -12,6 +12,7 @@ type Props = {
   suspended: boolean
   leaving: boolean
   grid: boolean
+  gallery?: 'manual' | 'automatic'
 }
 
 export function ThemePreview({
@@ -20,7 +21,8 @@ export function ThemePreview({
   toggle,
   suspended,
   leaving,
-  grid
+  grid,
+  gallery
 }: Props): React.JSX.Element | null {
   const { t } = useTranslation('game')
   // Switch store subscriptions immediately, without remounting the audio controller.
@@ -28,7 +30,7 @@ export function ThemePreview({
   const useFileStore = getGameLocalStore(id)
   const song = useSongStore((state) => state.getValue('metadata.bgm'))
   const file = useFileStore((state) => state.getValue('path.bgmAudio'))
-  const source = themeSource(file)
+  const source = themeSource(file, { localOnly: !!gallery })
   const [playing, setPlaying] = useState<'menu' | 'game'>()
   const [player] = useState(() => createMenuMusic(menuUrl, setPlaying))
   const allowed = !muted && !suspended && !leaving
@@ -37,8 +39,13 @@ export function ThemePreview({
   useLayoutEffect(() => {
     selection.current = { allowed, source }
     if (leaving && !muted && !suspended) player.leave()
-    else player.setSelection(allowed && !document.hidden && document.hasFocus(), source)
-  }, [allowed, source, player, leaving, muted, suspended])
+    else
+      player.setSelection(
+        allowed && !document.hidden && document.hasFocus(),
+        source,
+        gallery === 'automatic'
+      )
+  }, [allowed, source, player, leaving, muted, suspended, gallery])
 
   // Detach the focus listener and stop any remaining fade before the desktop paints.
   useLayoutEffect(() => {
@@ -57,7 +64,7 @@ export function ThemePreview({
     }
   }, [player])
 
-  if (grid) return null
+  if (grid || gallery) return null
   const label = t(muted ? 'bigPicture.unmute' : 'bigPicture.mute')
   const track =
     playing === 'menu' || !source

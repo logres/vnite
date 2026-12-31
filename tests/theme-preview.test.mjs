@@ -12,6 +12,8 @@ test('theme playback accepts local music and secure preview links only', () => {
     'file:///D:/%E6%B8%B8%E6%88%8F%20%231/OP%20100%25.mp3'
   )
   assert.equal(themeSource('/music/OP.ogg'), 'file:///music/OP.ogg')
+  assert.equal(themeSource('/music/OP.ogg', { localOnly: true }), 'file:///music/OP.ogg')
+  assert.equal(themeSource('https://example.org/sample', { localOnly: true }), undefined)
   assert.equal(themeSource('https://example.org/sample?a=1'), 'https://example.org/sample?a=1')
   for (const invalid of [
     'http://example.org/sample',

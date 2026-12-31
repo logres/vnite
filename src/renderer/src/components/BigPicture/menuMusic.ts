@@ -10,7 +10,11 @@ type Channel = {
 export function createMenuMusic(
   menuUrl: string,
   report: (track?: Track) => void
-): { setSelection: (active: boolean, url?: string) => void; leave: () => void; stop: () => void } {
+): {
+  setSelection: (active: boolean, url?: string, automatic?: boolean) => void
+  leave: () => void
+  stop: () => void
+} {
   let menu: Channel | undefined
   let preview: Channel | undefined
   let fading: Channel | undefined
@@ -72,15 +76,15 @@ export function createMenuMusic(
       .catch(failed)
   }
 
-  function clearPreview(soft = false): void {
+  function clearPreview(fadeMs = 0): void {
     window.clearTimeout(dwell)
     const channel = preview
     preview = undefined
-    if (soft && channel && !channel.audio.paused && channel.audio.volume > 0) {
+    if (fadeMs && channel && !channel.audio.paused && channel.audio.volume > 0) {
       window.clearTimeout(channel.timer)
       release(fading)
       fading = channel
-      fade(channel, 0, 220, () => {
+      fade(channel, 0, fadeMs, () => {
         release(channel)
         fading = undefined
       })
@@ -147,13 +151,14 @@ export function createMenuMusic(
     report()
   }
 
-  function setSelection(active: boolean, url?: string): void {
+  function setSelection(active: boolean, url?: string, automatic = false): void {
     for (const channel of retiring) release(channel)
     retiring.clear()
     if (enabled === active && selected === url) return
+    const blend = enabled && active && automatic
     enabled = active
     selected = url
-    clearPreview(active)
+    clearPreview(blend ? 1000 : active ? 220 : 0)
     if (!active) {
       release(fading)
       fading = undefined
@@ -161,6 +166,13 @@ export function createMenuMusic(
       menu = undefined
       release(old)
       report()
+      return
+    }
+    // A timed slide is deliberate. Start its local track during the dissolve
+    // without waking the menu loop between two game tracks.
+    if (blend) {
+      if (url) playGame(url)
+      else playMenu()
       return
     }
     // Keep the old menu position during quick passes over playable entries.

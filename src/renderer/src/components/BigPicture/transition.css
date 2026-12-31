@@ -126,7 +126,21 @@
   .bp[data-phase='open'] .bp-shelf {
     transition:
       visibility 0s 100ms,
+      opacity 320ms ease-out,
       transform 755ms 200ms var(--bp-settle);
+  }
+  /* The shelf is hidden immediately while viewing art, including its hit
+     targets. Only animate it on the way back to the selected game. */
+  .bp[data-phase='open'] .bp-top {
+    transition: opacity 320ms ease-out;
+  }
+  .bp[data-phase='open'] .bp-shade {
+    transition-duration: 440ms;
+  }
+  @starting-style {
+    .bp[data-phase='open'] :is(.bp-shelf, .bp-top, .bp-launch) {
+      opacity: 0;
+    }
   }
   .bp-scene::after {
     transition: opacity 520ms var(--bp-dissolve);

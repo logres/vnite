@@ -9,6 +9,20 @@ const queue = new Semaphore(2)
 const active = new Map<string, Promise<Buffer>>()
 let writes = 0
 
+// Share the exact preview raster with the CLI without writing a cache entry
+// when a caller only wants to inspect the framing.
+export async function renderVariant(input: Buffer, variant: Variant): Promise<Buffer> {
+  return sharp(input, { limitInputPixels: 32_000_000 })
+    .resize({
+      width: variant === 'tile' ? 480 : 1440,
+      height: variant === 'tile' ? 600 : 1000,
+      fit: 'inside',
+      withoutEnlargement: true
+    })
+    .jpeg({ quality: variant === 'tile' ? 87 : 90 })
+    .toBuffer()
+}
+
 // Immutable keys come from PouchDB, never from a renderer-provided path or timestamp.
 export async function artworkVariant(
   root: string,
@@ -26,17 +40,7 @@ export async function artworkVariant(
     if (cached?.length && cached[0] === 255 && cached[1] === 216 && cached.at(-1) === 217)
       return cached
     return queue.runExclusive(async () => {
-      const input = await read()
-      const image = sharp(input, { limitInputPixels: 32_000_000 })
-      const output = await image
-        .resize({
-          width: variant === 'tile' ? 480 : 1440,
-          height: variant === 'tile' ? 600 : 1000,
-          fit: 'inside',
-          withoutEnlargement: true
-        })
-        .jpeg({ quality: variant === 'tile' ? 87 : 90 })
-        .toBuffer()
+      const output = await renderVariant(await read(), variant)
       try {
         await fs.promises.mkdir(folder, { recursive: true })
         await fs.promises.writeFile(file, new Uint8Array(output))

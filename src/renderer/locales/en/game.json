@@ -1,5 +1,8 @@
 {
   "bigPicture": {
+    "gallery": "Slideshow",
+    "pauseGallery": "Pause slideshow",
+    "resumeGallery": "Resume slideshow",
     "resume": "Resume",
     "noWindow": "Can’t return to the game window yet",
     "effects": {

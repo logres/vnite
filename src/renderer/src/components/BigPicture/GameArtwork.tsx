@@ -1,3 +1,4 @@
+import type { ArtworkFrame } from '@appTypes/artworkFrame'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { artworkSession, useAttachmentStore } from '~/stores/useAttachmentStore'
 import { createAttachmentUrl } from '~/utils'
@@ -69,25 +70,54 @@ function FullArtwork({
   id,
   mode,
   grid = false,
+  framing,
   onReady,
   onSettled,
+  selected = true,
   active = true
-}: ArtworkProps & { onSettled?: () => void; active?: boolean }): React.JSX.Element {
+}: ArtworkProps & {
+  onSettled?: () => void
+  selected?: boolean
+  active?: boolean
+  framing?: ArtworkFrame
+}): React.JSX.Element {
   const source = useSource(id, mode)
   const image = useRef<HTMLImageElement>(null)
   const [decoded, setDecoded] = useState<string>()
   const [full, setFull] = useState<string>()
   const [detail, setDetail] = useState<string>()
-  const ready = !!source && decoded === source.url
+  const [failedVariant, setFailedVariant] = useState<string>()
   const tile = mode === 'tile'
+  const inset =
+    mode === 'scenery' && source?.attachmentId === 'images/background.webp'
+      ? framing?.inset
+      : undefined
+  const original = !!source && failedVariant === source.url
+  const url = source && (original ? source.url : source.url + (tile ? '&bp=tile' : '&bp=preview'))
+  const ready = !!url && decoded === url
+
+  function retry(img: HTMLImageElement): void {
+    if (!source || image.current !== img) return
+    // A broken cached preview does not make the attachment itself unavailable.
+    if (original) markMissing(id, source)
+    else setFailedVariant(source.url)
+  }
 
   useLayoutEffect(() => {
     const img = image.current
     if (!ready || !img || mode !== 'scenery') return
+    // Only the displayed background may tint the controls. Cold preloads,
+    // cancelled selections and outgoing frames never own the accent.
+    const host = active ? img.closest<HTMLElement>('.bp') : null
     let frame = 0
     const position = (): void => {
-      const value = sampleArtwork(img, grid)
-      if (value) img.parentElement?.style.setProperty('--bp-position', value)
+      const value = sampleArtwork(
+        img,
+        grid,
+        source?.attachmentId === 'images/background.webp' ? framing : undefined
+      )
+      if (value) img.parentElement?.style.setProperty('--bp-position', value.position)
+      if (value?.hue !== undefined) host?.style.setProperty('--bp-hue', String(value.hue))
     }
     const resize = (): void => {
       cancelAnimationFrame(frame)
@@ -96,28 +126,40 @@ function FullArtwork({
     position()
     window.addEventListener('resize', resize)
     return () => {
+      host?.style.removeProperty('--bp-hue')
       window.removeEventListener('resize', resize)
       cancelAnimationFrame(frame)
     }
-  }, [grid, source?.url, ready, mode])
+  }, [grid, url, ready, mode, active, framing])
 
   useEffect(() => {
     if (ready) onReady?.()
     if (ready || !source) onSettled?.()
-  }, [ready, source?.url])
+  }, [ready, url])
   useEffect(() => {
-    if (!source || !ready || !active || tile) return
-    // Avoid decoding UHD for transient selections during controller repeats.
+    if (!source || !ready || !active || !selected || tile || original) return
+    // A visible frame may only be waiting for its successor. Retain its
+    // colour and any loaded detail, but never start a new UHD decode for it.
     const upgrade = window.setTimeout(() => setFull(source.url), 120)
     return () => window.clearTimeout(upgrade)
-  }, [ready, source?.url, active, tile])
+  }, [ready, source?.url, active, selected, tile, original])
   return (
-    <div className="bp-artwork" data-ready={ready} data-mode={mode}>
-      {source && (
+    <div
+      className="bp-artwork"
+      style={
+        inset
+          ? ({ '--bp-view': 'inset(' + inset.join('% ') + '%)' } as React.CSSProperties)
+          : undefined
+      }
+      data-ready={ready}
+      data-mode={mode}
+      data-scenery={mode === 'scenery' && source?.attachmentId !== 'images/cover.webp'}
+    >
+      {url && (
         <img
-          key={source.url}
+          key={url}
           ref={image}
-          src={source.url + (tile ? '&bp=tile' : '&bp=preview')}
+          src={url}
           alt=""
           decoding="async"
           draggable={false}
@@ -126,17 +168,15 @@ function FullArtwork({
             const img = event.currentTarget
             try {
               await img.decode()
-              if (image.current === img) setDecoded(source.url)
+              if (image.current === img) setDecoded(url)
             } catch {
-              if (image.current === img) markMissing(id, source)
+              retry(img)
             }
           }}
-          onError={(e) => {
-            if (image.current === e.currentTarget) markMissing(id, source)
-          }}
+          onError={(e) => retry(e.currentTarget)}
         />
       )}
-      {source && full === source.url && (
+      {source && !original && full === source.url && (
         <img
           key={'full' + full}
           className="bp-image bp-detail"
@@ -169,17 +209,15 @@ const TileArtwork = memo(function TileArtwork({ id, mode, onReady }: ArtworkProp
   useEffect(() => {
     if (!source || !canvas.current || nativeImage) return
     const controller = new AbortController()
-    void paintThumbnail(source.url + '&bp=tile', canvas.current, controller.signal).then(
-      (result) => {
-        if (controller.signal.aborted) return
-        if (result === 'missing') markMissing(id, source)
-        else if (result === 'unsupported') setNativeImage(true)
-        else if (result === 'ready') {
-          setPainted(source.url)
-          onReady?.()
-        }
+    void paintThumbnail(source.url, canvas.current, controller.signal).then((result) => {
+      if (controller.signal.aborted) return
+      if (result === 'missing') markMissing(id, source)
+      else if (result === 'unsupported') setNativeImage(true)
+      else if (result === 'ready') {
+        setPainted(source.url)
+        onReady?.()
       }
-    )
+    })
     return () => controller.abort()
   }, [id, source?.url, nativeImage])
 
@@ -202,24 +240,36 @@ function createFrame(id: string, poster: boolean): Frame {
   return { id, poster, key: `${poster ? 'poster' : 'scenery'}:${id}` }
 }
 
-const fadeDuration = 155
 const loadDeadline = 2400
 
 export function Backdrop({
   id,
   poster,
   grid,
+  frameFor,
+  allowPrevious,
+  slow = false,
   active
 }: {
   id: string
   poster: boolean
   grid: boolean
+  frameFor: (id: string) => ArtworkFrame | undefined
+  allowPrevious: (id: string) => boolean
+  slow?: boolean
   active: boolean
 }): React.JSX.Element {
+  const fadeDuration = slow ? 1050 : 155
   const selection = createFrame(id, poster)
   const latestKey = useRef(selection.key)
   const [frames, setFrames] = useState<BackdropFrames>(() => ({ pending: selection }))
-  const { current, outgoing, pending } = frames
+  const { pending } = frames
+  // A change of shelf or privacy settings can make the outgoing picture
+  // ineligible. Drop it synchronously, even while the next picture decodes.
+  const permitted = (frame?: Frame): Frame | undefined =>
+    frame && (frame.id === id || allowPrevious(frame.id)) ? frame : undefined
+  const current = permitted(frames.current)
+  const outgoing = permitted(frames.outgoing)
 
   useLayoutEffect(() => {
     latestKey.current = selection.key
@@ -253,10 +303,11 @@ export function Backdrop({
   }
 
   useEffect(() => {
-    if (!outgoing) return
-    const timer = setTimeout(() => finishFade(outgoing), fadeDuration + 80)
+    const previous = frames.outgoing
+    if (!previous) return
+    const timer = setTimeout(() => finishFade(previous), fadeDuration + 80)
     return () => clearTimeout(timer)
-  }, [outgoing])
+  }, [frames.outgoing, fadeDuration])
 
   // Retain one visible frame and either an outgoing crossfade or a pending
   // decode. A pending frame is removed immediately when its selection changes.
@@ -264,6 +315,7 @@ export function Backdrop({
   return (
     <div
       className="bp-art"
+      data-current={current?.key === selection.key}
       style={{ '--bp-fade-duration': `${fadeDuration}ms` } as React.CSSProperties}
     >
       {[outgoing, current, incoming].map((frame) =>
@@ -287,6 +339,8 @@ export function Backdrop({
               id={frame.id}
               mode={frame.poster ? 'poster' : 'scenery'}
               grid={grid}
+              framing={frameFor(frame.id)}
+              selected={frame.key === selection.key}
               active={active && frame === current}
               onSettled={() => show(frame)}
             />

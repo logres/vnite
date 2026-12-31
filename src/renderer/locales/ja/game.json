@@ -1,5 +1,8 @@
 {
   "bigPicture": {
+    "gallery": "スライドショー",
+    "pauseGallery": "スライドショーを一時停止",
+    "resumeGallery": "スライドショーを再開",
     "resume": "ゲームに戻る",
     "noWindow": "ゲームのウィンドウにまだ戻れません",
     "running": "実行中",

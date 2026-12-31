@@ -10,7 +10,7 @@ import {
   steamArtwork,
   uniqueSteamLink
 } from '../src/main/features/scraper/services/hdArtwork.ts'
-import { cropPosition } from '../src/renderer/src/components/BigPicture/artwork.ts'
+import { cropPosition } from '../src/utils/artwork.ts'
 
 const link = { url: 'https://store.steampowered.com/app/98765/example/' }
 const box = {

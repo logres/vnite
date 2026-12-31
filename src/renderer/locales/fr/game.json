@@ -1,5 +1,8 @@
 {
   "bigPicture": {
+    "gallery": "Diaporama",
+    "pauseGallery": "Mettre le diaporama en pause",
+    "resumeGallery": "Reprendre le diaporama",
     "resume": "Reprendre",
     "noWindow": "Impossible de revenir à la fenêtre du jeu pour le moment",
     "running": "En cours"

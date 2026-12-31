@@ -1,11 +1,15 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- This standalone Node check runs as CommonJS. */
 const assert = require('node:assert/strict')
+const { execFileSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { readFileSync, statSync } = require('node:fs')
 const { join } = require('node:path')
 const { load } = require('js-yaml')
 const asar = require('@electron/asar')
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 const [tag, dir = 'dist'] = process.argv.slice(2)
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- Plain JavaScript.
 const yaml = (file) => load(readFileSync(file, 'utf8'))
 const config = yaml('electron-builder.yml')
 const version = config.extraMetadata.version
@@ -22,7 +26,41 @@ for (const feed of [yaml('dev-app-update.yml'), yaml(join(resources, 'app-update
   assert.equal(feed.repo, 'vnite')
 }
 const archive = join(resources, 'app.asar')
-assert.ok(statSync(join(dir, 'win-unpacked', 'vnite-cli.exe')).size > 0)
+const cli = join(dir, 'win-unpacked', 'vnite-cli.exe')
+assert.ok(statSync(cli).size > 0)
+// A stale native CLI can be bundled with a fresh renderer. Help is offline
+// and does not launch Electron, read a user profile or start a scan.
+if (process.platform === 'win32') {
+  const help = JSON.parse(
+    execFileSync(cli, ['help'], { encoding: 'utf8', timeout: 5000, windowsHide: true })
+  )
+  assert.equal(help.version, 1)
+  assert.equal(help.ok, true)
+  const commands = help.data.commands
+  for (const name of [
+    'status',
+    'games',
+    'scan',
+    'bgm fill',
+    'bgm set',
+    'art audit',
+    'art preview',
+    'art set',
+    'art frame'
+  ]) {
+    assert.ok(
+      commands.some((line) => line === name || line.startsWith(name + ' ')),
+      'Bundled CLI missing ' + name
+    )
+  }
+  assert.ok(
+    commands.some(
+      (line) =>
+        line.startsWith('art frame ') && line.includes('--sheet') && line.includes('--inset')
+    ),
+    'Bundled CLI missing art frame --sheet or --inset'
+  )
+}
 assert.equal(JSON.parse(asar.extractFile(archive, 'package.json')).version, version)
 for (const file of [
   'monitor/vnite-process-monitor.exe',
