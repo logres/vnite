@@ -10,6 +10,7 @@
 $v = Join-Path $env:LOCALAPPDATA 'Programs\vnite\vnite-cli.exe'
 & $v help
 & $v status
+& $v review pending
 & $v scan
 & $v games --query '9nine'
 $missing = & $v games --missing-bgm | ConvertFrom-Json
@@ -21,6 +22,36 @@ $missing.data.games | Select-Object id, name, directory, bgm
 每次调用向标准输出写一条 UTF-8 JSON。成功时读取 `version`、`ok` 和 `data`。失败时读取 `error.code`、`error.message` 以及可能存在的 `data`。当前协议版本为 `1`。`--json` 可以省略。扫描和配乐操作默认预览，也可显式传 `--dry-run`，与 `--apply` 互斥。
 
 **沙箱中的 Agent** 如果托盘里的 Vnite 明明在运行，命令却找不到程序或返回 `NOT_RUNNING`，先检查当前进程的 `LOCALAPPDATA` 是否指向隔离目录。按宿主的权限流程，在同一 Windows 用户的正常会话里运行 `vnite-cli.exe status`。无需重新启动 Vnite、复制会话文件或直接访问数据库。
+
+### 只检查新游戏和换过的背景
+
+打开新版后，Vnite 会在启动扫描前记住本机已有游戏的背景。以后 Agent 整理游戏库时，先看 `status` 的 `data.review`。其中 `pending` 是待检查总数，`newGames` 和 `changedBackgrounds` 分别是新增和换图的数量。刚执行过扫描或导入时，再查一次。Vnite 不会自行唤醒 Agent。
+
+```powershell
+$queue = & $v review pending | ConvertFrom-Json
+if (-not $queue.ok) { throw $queue.error.message }
+$queue.data.items | Format-Table id, name, reason, hasBackground, bgm
+```
+
+按 `id` 确认作品。用 `art audit --id ID`、`art preview` 和下文的四屏预览检查实际画面。缺图或缺曲只是一条线索，按任务范围处理。以下示例只预览一款，先选定要处理的 ID。
+
+```powershell
+$id = '替换为待检查的游戏 ID'
+$item = $queue.data.items | Where-Object id -CEQ $id
+if (-not $item) { throw '这款游戏不在待检查列表中' }
+if ($item.hasBackground) {
+  $trial = & $v art frame --id $id --token $item.token --sheet | ConvertFrom-Json
+  if (-not $trial.ok) { throw $trial.error.message }
+  $trial.data.sheet.panels | Format-Table
+}
+& $v review done --id $id --token $item.token
+```
+
+- 检查通过后，在最后一条命令加 `--apply`，再用 `review pending --id ID` 复查。构图合适的游戏也可以直接确认。单纯浏览、预览和调构图都会保留待检查状态。重复确认返回 `unchanged`。没有整库确认操作。
+- `token` 标识这款游戏和当时的背景。做增量检查时，给 `art frame` 和 `art set --kind background` 也带上它。换过图就重新取 `review pending --id ID` 和预览。遇到 `CONFLICT` 时先核对新画面，避免把旧图的设置套到新图上。
+- 首次确认前的多次换图合并为一条 `new`。确认后换图、移除背景或补上缺图会产生 `background-changed`。相同内容、游玩记录、配乐、封面或 Logo 的单独变化不会重新排队。需要全库检查时仍可用 `art audit --issues` 和 `games --missing-bgm`。
+- 扫描器只登记文件夹、还没指定启动程序时，只要本机标记目录存在，就能检查和补图。已指定的游戏路径失效时，相关条目会暂时跳过。移除或离线的本地游戏不会出现在待检查列表。
+- 检查记录在本机用户数据目录的 `library-review.json`，只存版本、游戏 ID 和内容标记。清单按需比对，关闭再打开仍然有效。遇到 `REVIEW_UNAVAILABLE` 或 `pending: null` 时请检查文件及日志，保留原文件。此时仍能查游戏和扫描状态。
 
 ### 扫描
 

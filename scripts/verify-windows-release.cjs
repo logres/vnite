@@ -41,6 +41,8 @@ if (process.platform === 'win32') {
     'status',
     'games',
     'scan',
+    'review pending',
+    'review done',
     'bgm fill',
     'bgm set',
     'art audit',
@@ -56,10 +58,15 @@ if (process.platform === 'win32') {
   assert.ok(
     commands.some(
       (line) =>
-        line.startsWith('art frame ') && line.includes('--sheet') && line.includes('--inset')
+        line.startsWith('art frame ') &&
+        line.includes('--sheet') &&
+        line.includes('--inset') &&
+        line.includes('--token')
     ),
-    'Bundled CLI missing art frame --sheet or --inset'
+    'Bundled CLI missing art frame --sheet, --inset or --token'
   )
+  assert.ok(commands.some((line) => line.startsWith('review done --id ID --token TOKEN')))
+  assert.ok(commands.some((line) => line.startsWith('art set ') && line.includes('--token')))
 }
 assert.equal(JSON.parse(asar.extractFile(archive, 'package.json')).version, version)
 for (const file of [

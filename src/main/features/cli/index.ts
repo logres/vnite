@@ -10,10 +10,42 @@ import { localThemes } from '../adder/services/localTheme'
 import { runArtwork } from './artwork'
 import { previewFrames } from './frameSheet'
 import { frameArtwork, framesFile } from '../system/services/artworkFrames'
-import { runCli } from './commands'
+import { describe, runCli, type Entry } from './commands'
+import { openReview, type LibraryReview } from './review'
 import { listenCli } from './transport'
 
-export async function setupCli(): Promise<void> {
+async function libraryEntries(query?: string, id?: string): Promise<Entry[]> {
+  if (id) {
+    if (id.startsWith('_')) return []
+    const [game, local] = await Promise.all([
+      GameDBManager.getExistingGame(id),
+      GameDBManager.getExistingGameLocal(id)
+    ])
+    return game ? [{ game, local: local ?? undefined }] : []
+  }
+  const [games, local] = await Promise.all([
+    GameDBManager.getAllGames(),
+    GameDBManager.getAllGamesLocal()
+  ])
+  const ids = searchLibrary(query ?? '', Object.keys(games), (id) => games[id].metadata)
+  return ids.map((id) => ({ game: games[id], local: local[id] }))
+}
+
+export async function prepareReview(): Promise<LibraryReview | undefined> {
+  if (process.platform !== 'win32') return
+  try {
+    return await openReview(
+      app.getPath('userData'),
+      (id) => libraryEntries(undefined, id),
+      describe
+    )
+  } catch (error) {
+    log.warn('[CLI] Library review unavailable', error)
+    return
+  }
+}
+
+export async function setupCli(review?: LibraryReview): Promise<void> {
   if (process.platform !== 'win32') return
   // A development instance must never replace the installed app's session.
   const root = app.isPackaged ? process.env.LOCALAPPDATA : app.getPath('userData')
@@ -22,18 +54,12 @@ export async function setupCli(): Promise<void> {
     const close = await listenCli(root, (args) =>
       runCli(args, {
         version: app.getVersion(),
+        review,
         scanner: GameScannerManager,
         settings: async () =>
           (await ConfigDBManager.getAllConfigLocal()).game?.scanner ??
           DEFAULT_CONFIG_LOCAL_VALUES.game.scanner,
-        games: async (query) => {
-          const [games, local] = await Promise.all([
-            GameDBManager.getAllGames(),
-            GameDBManager.getAllGamesLocal()
-          ])
-          const ids = searchLibrary(query ?? '', Object.keys(games), (id) => games[id].metadata)
-          return ids.map((id) => ({ game: games[id], local: local[id] }))
-        },
+        games: libraryEntries,
         localThemes,
         artwork: (request, games) => {
           if (request.command === 'art frame') {

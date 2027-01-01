@@ -6,13 +6,15 @@ import type { configLocalDocs, gameDoc, gameLocalDoc } from '@appTypes/models'
 import type { OverallScanProgress } from '@appTypes/utils'
 import type { GameScanner } from '../adder/services/scanner'
 import type { Reply } from './transport'
+import type { LibraryReview } from './review'
 
-type Entry = { game: gameDoc; local?: gameLocalDoc }
+export type Entry = { game: gameDoc; local?: gameLocalDoc }
 interface Library {
+  review?: LibraryReview
   artwork: (request: Request, games: gameDoc[]) => Promise<Reply>
   localThemes: (dir: string) => Promise<string[]>
   bind: (snapshot: gameLocalDoc, file: string) => Promise<boolean>
-  games: (query?: string) => Promise<Entry[]>
+  games: (query?: string, id?: string) => Promise<Entry[]>
   version: string
   scanner: Pick<
     GameScanner,
@@ -30,6 +32,7 @@ function success(data: unknown): Reply {
 }
 
 const flags = {
+  token: { type: 'string' },
   inset: { type: 'string' },
   x: { type: 'string' },
   y: { type: 'string' },
@@ -63,10 +66,12 @@ function parse(argv: string[]): Request | undefined {
   const command = positionals.join(' ')
   const allowed: Record<string, string[]> = {
     status: [],
+    'review pending': ['id'],
+    'review done': ['id', 'token', 'apply', 'dry-run'],
     'art audit': ['id', 'kind', 'issues'],
-    'art frame': ['id', 'x', 'y', 'inset', 'logo', 'reset', 'sheet', 'apply', 'dry-run'],
+    'art frame': ['id', 'x', 'y', 'inset', 'logo', 'reset', 'sheet', 'token', 'apply', 'dry-run'],
     'art preview': ['id', 'kind'],
-    'art set': ['id', 'kind', 'file', 'replace', 'apply', 'dry-run'],
+    'art set': ['id', 'kind', 'file', 'replace', 'token', 'apply', 'dry-run'],
     'bgm fill': ['id', 'apply', 'dry-run'],
     'bgm set': ['id', 'file', 'replace', 'apply', 'dry-run'],
     games: ['id', 'query', 'missing-bgm'],
@@ -74,6 +79,9 @@ function parse(argv: string[]): Request | undefined {
   }
   if (!Object.hasOwn(allowed, command) || (values.apply && values['dry-run'])) return
   if (values.id && values.query) return
+  if (values.token !== undefined && !/^[a-f0-9]{64}$/.test(values.token)) return
+  if (values.token && command === 'art set' && values.kind !== 'background') return
+  if (command === 'review done' && (!values.id || !values.token)) return
   if (command === 'art frame') {
     if (values.sheet && values.apply) return
     const edits = [values.x, values.y, values.inset, values.logo].some(
@@ -140,6 +148,20 @@ async function exists(file?: string, requireAudio = false): Promise<boolean> {
   )
 }
 
+// Scans register a folder before a launcher is chosen. An explicit, missing
+// executable still means the local copy is unavailable, even if the folder remains.
+async function installedLocally(local?: gameLocalDoc): Promise<boolean> {
+  if (local?.path?.gamePath) return exists(local.path.gamePath)
+  const folder = local?.utils?.markPath
+  return (
+    localPath(folder) &&
+    (await stat(folder).then(
+      (info) => info.isDirectory(),
+      () => false
+    ))
+  )
+}
+
 interface GameInfo {
   id: string
   name: string
@@ -155,7 +177,7 @@ interface GameInfo {
   }
 }
 
-async function describe({ game, local }: Entry): Promise<GameInfo> {
+export async function describe({ game, local }: Entry): Promise<GameInfo> {
   const audio = local?.path?.bgmAudio
   const metadata = game.metadata
   const status = !audio
@@ -170,7 +192,7 @@ async function describe({ game, local }: Entry): Promise<GameInfo> {
     name: metadata.name,
     originalName: metadata.originalName,
     vndbId: metadata.vndbId,
-    installed: await exists(local?.path?.gamePath),
+    installed: await installedLocally(local),
     directory: local?.utils?.markPath || null,
     bgm: {
       status,
@@ -196,7 +218,7 @@ async function setTrack(
   replace = false
 ): Promise<Reply> {
   const { game, local } = entry
-  if (!local || !(await exists(local.path?.gamePath)))
+  if (!local?.path || !(await installedLocally(local)))
     return fail('NOT_INSTALLED', 'No local game available.')
   if (!(await audioFile(file)))
     return fail('INVALID_FILE', 'Expected an absolute path to a supported local audio file.')
@@ -232,7 +254,7 @@ async function fillTracks(
   let changed = 0,
     failed = 0
   for (const { game, local } of rows) {
-    if (!local || !(await exists(local.path?.gamePath))) {
+    if (!local?.path || !(await installedLocally(local))) {
       if (id) return fail('NOT_INSTALLED', 'No local game available.')
       continue
     }
@@ -269,6 +291,18 @@ async function fillTracks(
   return failed ? fail('PARTIAL', 'Some local tracks need attention.', data) : success(data)
 }
 
+async function reviewSummary(
+  review?: LibraryReview
+): Promise<
+  | { pending: number; newGames: number; changedBackgrounds: number }
+  | { pending: null; error: string }
+> {
+  const items = await review?.pending().catch(() => null)
+  if (!items) return { pending: null, error: 'REVIEW_UNAVAILABLE' }
+  const newGames = items.filter((item) => item.reason === 'new').length
+  return { pending: items.length, newGames, changedBackgrounds: items.length - newGames }
+}
+
 export async function runCli(argv: string[], library: Library): Promise<Reply> {
   let request
   try {
@@ -279,8 +313,20 @@ export async function runCli(argv: string[], library: Library): Promise<Reply> {
   if (!request) return fail('USAGE', 'Invalid command or options. See vnite-cli help.')
   try {
     const { command, scanner: id, apply } = request
+    if (command.startsWith('review ')) {
+      const unavailable = fail('REVIEW_UNAVAILABLE', 'Check library-review.json and Vnite logs.')
+      if (!library.review) return unavailable
+      try {
+        if (command === 'review done')
+          return await library.review.done(request.id!, request.token!, !!apply)
+        const items = await library.review.pending(request.id)
+        return success({ count: items.length, items })
+      } catch {
+        return unavailable
+      }
+    }
     if (command === 'games' || command.startsWith('bgm ') || command.startsWith('art ')) {
-      const rows = (await library.games(request.query)).filter(
+      const rows = (await library.games(request.query, request.id)).filter(
         ({ game }) => !request.id || game._id === request.id
       )
       if (request.id && !rows.length) return fail('NOT_FOUND', 'Game not found.')
@@ -289,10 +335,16 @@ export async function runCli(argv: string[], library: Library): Promise<Reply> {
           return fail('INVALID_FILE', 'Expected an absolute local path.')
         const installed: gameDoc[] = []
         for (const { game, local } of rows) {
-          if (await exists(local?.path?.gamePath)) installed.push(game)
+          if (await installedLocally(local)) installed.push(game)
         }
         if (request.id && !installed.length)
           return fail('NOT_INSTALLED', 'No local game available.')
+        if (request.token) {
+          if (!library.review)
+            return fail('REVIEW_UNAVAILABLE', 'Check library-review.json and Vnite logs.')
+          if (!library.review.matches(installed[0], request.token))
+            return fail('CONFLICT', 'Background changed. Run review pending again.')
+        }
         return await library.artwork(request, installed)
       }
       if (command === 'bgm fill') return await fillTracks(library, rows, request)
@@ -315,6 +367,7 @@ export async function runCli(argv: string[], library: Library): Promise<Reply> {
     if (command === 'status') {
       return success({
         appVersion: library.version,
+        review: await reviewSummary(library.review),
         scanners: Object.entries(config.list).map(([key, entry]) => ({
           id: key,
           path: entry.path,
