@@ -183,62 +183,66 @@ html:has(> body > .bp) {
   position: absolute;
   left: var(--edge);
   bottom: 8.4vh;
-  width: calc(45 * var(--u));
+  width: calc(41 * var(--u));
   transition: bottom 0.18s;
 }
 .bp-info h1 {
-  font-size: 2.25em;
-  line-height: 1.25;
-  font-weight: 570;
-  letter-spacing: 0.005em;
+  font: inherit;
+}
+/* Clamp just the words. The play ring and its focus indicator stay intact. */
+.bp-info h1:not(:has(.bp-launch)),
+.bp-launch-title {
   text-wrap: balance;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   overflow: hidden;
 }
-/* The type stays legible even for regional editions sharing the same logo. */
 .bp .bp-launch {
-  position: relative;
-  gap: 0.52em;
-  margin-top: 2.6vh;
-  text-shadow: none;
-  isolation: isolate;
-  color: #111c30;
-  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
-  font-size: 1.04em;
-  font-weight: 600;
-  letter-spacing: 0.035em;
-  padding-inline: 1.25em 1.42em;
-  min-height: 2.68em;
-  margin-left: 0.38em;
-  background: none;
-  border-radius: 0;
-  box-shadow: none;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 2.29em;
+  gap: 0.82em;
+  justify-content: flex-start;
+  text-align: start;
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  font-size: 1.22em;
+  font-weight: 560;
+  line-height: 1.38;
+  letter-spacing: 0.01em;
 }
-.bp .bp-launch::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: color-mix(in srgb, var(--bp-accent) 6%, #fffdf7);
-  box-shadow:
-    -0.21em 0 0 -0.01em #071426,
-    -0.42em 0 0 var(--bp-accent),
-    0 0.26em 1em #04112438;
-  transform: skewX(-9deg);
-}
-.bp-launch:not(:disabled):hover::before {
-  background: #fff;
+.bp-launch-title {
+  min-width: 0;
 }
 .bp-play {
   display: grid;
   place-items: center;
+  flex: none;
+  width: 2.28em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #f8fbff1c;
+  box-shadow:
+    inset 0 0 0 0.066em #ffffffd6,
+    0 0.2em 0.5em #070b161c;
 }
 .bp-play span {
-  width: 1.42em;
-  height: 1.42em;
+  width: 1.38em;
+  height: 1.38em;
+}
+.bp:not([data-touch='true']) .bp-launch:not(:disabled):hover .bp-play,
+.bp-launch:focus-visible .bp-play,
+.bp-launch:active .bp-play {
+  background: #fff;
+  color: #142239;
+}
+.bp .bp-launch:focus-visible {
+  outline: none;
+}
+.bp-launch:focus-visible .bp-play {
+  outline: 0.09em solid white;
+  outline-offset: 0.18em;
 }
 .bp .bp-shoulder:hover,
 .bp-open:hover .bp-key {
@@ -246,30 +250,8 @@ html:has(> body > .bp) {
   color: #06152b;
   text-shadow: none;
 }
-.bp-info:is(:has(.bp-wordmark), [data-embedded='true']) {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-items: center;
-  column-gap: 1.15em;
-  width: calc(42 * var(--u));
-}
-.bp-info:is(:has(.bp-wordmark), [data-embedded='true']) h1 {
-  grid-area: 2 / 2;
-  font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
-  font-size: 1.22em;
-  letter-spacing: 0.01em;
-  line-height: 1.38;
-  font-weight: 580;
-  -webkit-line-clamp: 2;
-}
-.bp-info:is(:has(.bp-wordmark), [data-embedded='true']) .bp-launch {
-  grid-area: 2 / 1;
-  margin-top: 0;
-}
 .bp-wordmark {
   --bp-limit: 18.5vh;
-  grid-area: 1 / 1 / 2 / -1;
   position: relative;
   display: block;
   width: min(100%, 29 * var(--u), var(--bp-limit) * var(--bp-ratio, 1));
@@ -304,13 +286,16 @@ html:has(> body > .bp) {
     transition: opacity 210ms ease-out;
   }
   .bp .bp-launch {
+    transition: opacity 320ms ease-out;
+  }
+  .bp-play {
     transition:
-      background 150ms,
-      opacity 320ms ease-out,
+      background-color 150ms,
+      color 150ms,
       scale 150ms;
   }
-  .bp .bp-launch:active {
-    scale: 0.97;
+  .bp-launch:active .bp-play {
+    scale: 0.94;
   }
 }
 .bp-shelf {
@@ -409,6 +394,13 @@ html:has(> body > .bp) {
 .bp[data-library='true'] .bp-info {
   bottom: 10.5vh;
   width: min(48vw, 85vw - 58.4vh);
+}
+.bp[data-library='true'] .bp-info h1 {
+  font-size: 2.25em;
+  line-height: 1.25;
+  font-weight: 570;
+  letter-spacing: 0.005em;
+  -webkit-line-clamp: 3;
 }
 .bp-panel {
   position: absolute;
@@ -556,9 +548,8 @@ html:has(> body > .bp) {
 }
 .bp[data-touch='true'] .bp-launch {
   font-size: 1.35em;
-  min-height: 11vmin;
-  min-width: 24vmin;
-  padding-inline: 1em 1.2em;
+  min-height: max(44px, 11vmin);
+  min-width: min(100%, max(44px, 24vmin));
 }
 .bp[data-touch='true'] .bp-arrow {
   width: 4vmin;
@@ -606,19 +597,10 @@ html:has(> body > .bp) {
   .bp[data-touch='true'] .bp-top {
     top: 3vh;
   }
-  .bp[data-touch='true'] .bp-info {
-    bottom: max(27vh, 43vw);
-  }
-  .bp-info:is(:has(.bp-wordmark), [data-embedded='true']) {
-    width: 89vw;
-  }
   .bp-wordmark {
     --bp-limit: min(16vh, 26vw);
     width: min(100%, 56vw, var(--bp-limit) * var(--bp-ratio, 1));
     margin-bottom: 2vh;
-  }
-  .bp[data-touch='true'] .bp-launch {
-    margin-top: 2vh;
   }
   .bp-panel {
     inset-block: 0 12vh;
@@ -652,8 +634,9 @@ html:has(> body > .bp) {
     width: 18vw;
   }
   .bp-info {
-    bottom: 30vh;
-    width: 87vw;
+    /* Stack above the 18vw cover (26vw tall) and its group controls. */
+    bottom: max(27vh, 11vh + 33vw);
+    width: 89vw;
   }
   .bp .bp-back {
     top: 1vh;
@@ -688,7 +671,9 @@ html:has(> body > .bp) {
 }
 .bp[data-gallery='true'] .bp-info h1 {
   font-size: 1.5em;
-  -webkit-line-clamp: 2;
+  line-height: 1.25;
+  font-weight: 570;
+  letter-spacing: 0.005em;
 }
 .bp[data-gallery='true'] .bp-wordmark + h1 {
   position: absolute;

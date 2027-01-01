@@ -608,6 +608,12 @@ function BigPicture({
   )
   const galleryLabel = t('bigPicture.gallery')
   const effectsLabel = t(`bigPicture.effects.${sounds.level}`)
+  const name = id ? title(sceneId) : ''
+  const launchLabel = pending
+    ? t('bigPicture.launching')
+    : running
+      ? t('bigPicture.resume')
+      : t('bigPicture.play')
   return (
     <div
       ref={panel}
@@ -765,19 +771,25 @@ function BigPicture({
         {id ? (
           <section className="bp-info" data-embedded={embedded}>
             {scenery && !embedded && <GameWordmark id={sceneId} />}
-            <h1 aria-live={slide ? 'off' : 'polite'}>{title(sceneId)}</h1>
-            {!library && !slide && (
-              <button type="button" className="bp-launch" onClick={launch} disabled={pending}>
-                <span className="bp-play">
-                  <span className={pending ? 'icon-[mdi--progress-clock]' : 'icon-[mdi--play]'} />
-                </span>
-                {running
-                  ? t('bigPicture.resume')
-                  : pending
-                    ? t('bigPicture.launching')
-                    : t('bigPicture.play')}
-              </button>
-            )}
+            <h1 aria-live={slide ? 'off' : 'polite'}>
+              {library || slide ? (
+                name
+              ) : (
+                <button
+                  type="button"
+                  className="bp-launch"
+                  aria-label={name + ' · ' + launchLabel}
+                  title={launchLabel}
+                  onClick={launch}
+                  disabled={pending}
+                >
+                  <span className="bp-play" aria-hidden="true">
+                    <span className={pending ? 'icon-[mdi--progress-clock]' : 'icon-[mdi--play]'} />
+                  </span>
+                  <span className="bp-launch-title">{name}</span>
+                </button>
+              )}
+            </h1>
           </section>
         ) : (
           <div className="bp-empty">
